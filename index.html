@@ -219,9 +219,9 @@
           tahun_pelajaran: "2026/2027",
           semester: "Ganjil",
           nama_kegiatan: "ASESMEN SUMATIF AKHIR SEMESTER (ASAS)",
-          telepon: "(022) 2034598",
-          email: "info@masalhikmah-cendekia.sch.id",
-          website: "https://ujian.masalhikmah-cendekia.sch.id",
+          telepon: "(0322) 451234",
+          email: "info@misdarululum-datinawong.sch.id",
+          website: "https://ujian.misdarululum.sch.id",
           logo_utama: DEFAULT_LOGO_SVG,
           logo_instansi: DEFAULT_LOGO_SVG
         },
@@ -629,7 +629,7 @@
       if (IS_PREVIEW) {
         await new Promise(r => setTimeout(r, 350));
         // Cek di tabel users
-        const uFound = DB.users.find(u => u.username.toLowerCase() === username.toLowerCase() && u.password === password);
+        const uFound = DB.users.find(u => String(u.username || "").trim().toLowerCase() === username.toLowerCase() && String(u.password || "") === password);
         if (uFound) {
           if (uFound.status !== "Aktif") {
             btn.disabled = false;
@@ -639,8 +639,11 @@
           }
           authenticatedUser = { ...uFound, token: "TKN-" + Date.now() };
         } else {
-          // Cek juga langsung di tabel peserta (jika admin baru menambah peserta)
-          const pFound = DB.peserta.find(p => p.username.toLowerCase() === username.toLowerCase() && p.password === password);
+          // Cek langsung di tabel peserta (username / NIS)
+          const pFound = DB.peserta.find(p =>
+            (String(p.username || "").trim().toLowerCase() === username.toLowerCase() || String(p.nis || "").trim() === username) &&
+            String(p.password || "") === password
+          );
           if (pFound) {
             if (pFound.status_akun !== "Aktif") {
               btn.disabled = false;
@@ -659,10 +662,23 @@
         if (res.success && res.user) {
           authenticatedUser = res.user;
         } else {
-          btn.disabled = false;
-          btn.innerHTML = `Masuk ke Sistem`;
-          showToast(res.message || "Username atau password tidak valid.", "error");
-          return;
+          // Fallback sinkronisasi jika peserta baru ditambahkan dan belum ter-push ke GAS
+          const pLocal = DB.peserta.find(p =>
+            (String(p.username || "").trim().toLowerCase() === username.toLowerCase() || String(p.nis || "").trim() === username) &&
+            String(p.password || "") === password && p.status_akun === "Aktif"
+          );
+          if (pLocal) {
+            await callGasBackend("syncPeserta", { peserta: DB.peserta });
+            authenticatedUser = {
+              id: pLocal.id, username: pLocal.username, role: "PESERTA",
+              ref_id: pLocal.id, nama_lengkap: pLocal.nama_lengkap, token: "TKN-" + Date.now()
+            };
+          } else {
+            btn.disabled = false;
+            btn.innerHTML = `Masuk ke Sistem`;
+            showToast(res.message || "Username atau password tidak valid.", "error");
+            return;
+          }
         }
       }
 
@@ -1917,7 +1933,7 @@
               </div>
               <div>
                 <label class="block text-xs font-semibold mb-1">Password Login</label>
-                <input name="password" value="${item.password}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input name="password" value="${item.password || 'edudigital'}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
             </div>
             <div class="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
@@ -2014,10 +2030,12 @@
       }
     }
 
-    function saveUserEntity(e, type, editId) {
+    async function saveUserEntity(e, type, editId) {
       e.preventDefault();
       const data = Object.fromEntries(new FormData(e.target).entries());
       if (type === "peserta") {
+        data.username = String(data.username || "").trim();
+        data.password = String(data.password || "").trim();
         if (editId) {
           const idx = DB.peserta.findIndex(p => p.id === editId);
           DB.peserta[idx] = { ...DB.peserta[idx], ...data };
@@ -2025,6 +2043,8 @@
           const newId = "PST-" + Date.now().toString().slice(-4);
           DB.peserta.push({ id: newId, ...data, status_ujian: "Siap Ujian" });
         }
+        saveDB();
+        await callGasBackend("syncPeserta", { peserta: DB.peserta });
       } else if (type === "guru") {
         if (editId) {
           const idx = DB.guru.findIndex(g => g.id === editId);
@@ -2116,12 +2136,11 @@
       XLSX.utils.book_append_sheet(wb, ws, "Template_Peserta");
       XLSX.writeFile(wb, "Template_Import_Peserta_UMD.xlsx");
     }
-
-    function processImportPesertaExcel(e) {
+    async function processImportPesertaExcel(e) {
       const file = e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = (evt) => {
+      reader.onload = async (evt) => {
         const wb = XLSX.read(evt.target.result, { type: "binary" });
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
         let added = 0;
@@ -2129,14 +2148,14 @@
           if (r.Nama_Lengkap && r.NIS) {
             DB.peserta.push({
               id: "PST-" + Date.now().toString().slice(-4) + i,
-              no_peserta: `26-1312-${String(DB.peserta.length + 1).padStart(4, '0')}`,
-              nis: String(r.NIS),
-              nisn: String(r.NISN || "-"),
-              nama_lengkap: r.Nama_Lengkap,
+              no_peserta: `26-0224-${String(DB.peserta.length + 1).padStart(4, '0')}`,
+              nis: String(r.NIS).trim(),
+              nisn: String(r.NISN || "-").trim(),
+              nama_lengkap: String(r.Nama_Lengkap).trim(),
               jk: r.JK || "L",
               rombel_id: r.Kode_Rombel || DB.rombel[0]?.id || "RMB-01",
-              username: r.Username || String(r.NIS),
-              password: String(r.Password || "edudigital"),
+              username: String(r.Username || r.NIS).trim(),
+              password: String(r.Password || "edudigital").trim(),
               status_akun: "Aktif",
               status_ujian: "Siap Ujian"
             });
@@ -2144,6 +2163,7 @@
           }
         });
         saveDB();
+        await callGasBackend("syncPeserta", { peserta: DB.peserta });
         addAuditLog("IMPORT_PESERTA", `Mengimpor ${added} peserta dari Excel`);
         closeModal();
         showToast(`Berhasil mengimpor ${added} data peserta baru!`, "success");
@@ -2153,38 +2173,493 @@
     }
 
     // =========================================================================
-    // MODUL 7 & 8: ROMBEL & MATA PELAJARAN
+    // MODUL 10: PAKET UJIAN (KONFIGURASI SOAL, ANTI-CURANG, TAMPILKAN HASIL)
     // =========================================================================
+    function renderPaketUjianModule() {
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 class="font-display font-extrabold text-xl">Paket & Master Ujian</h2>
+              <p class="text-xs text-slate-500">Rakit paket ujian dari Bank Soal, atur durasi, pengacakan soal/opsi, serta proteksi anti-curang.</p>
+            </div>
+            <button onclick="openPaketFormModal()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="plus" class="w-4 h-4"></i> Buat Paket Ujian Baru
+            </button>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-5">
+            ${DB.paket_ujian.map(pkt => `
+              <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between space-y-4">
+                <div class="space-y-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <span class="text-[11px] font-bold uppercase text-indigo-600 dark:text-indigo-400">${getMapelName(pkt.mapel_id)} • Tingkat ${pkt.tingkat || 'XII'}</span>
+                      <h3 class="font-display font-extrabold text-lg text-slate-900 dark:text-white">${pkt.nama_paket}</h3>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${pkt.status === 'Published' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
+                      ${pkt.status}
+                    </span>
+                  </div>
+
+                  <div class="grid grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs">
+                    <div><span class="text-slate-400 block text-[10px]">Jumlah Soal</span><strong>${(pkt.soal_ids || []).length} Butir</strong></div>
+                    <div><span class="text-slate-400 block text-[10px]">Durasi</span><strong>${pkt.durasi} Menit</strong></div>
+                    <div><span class="text-slate-400 block text-[10px]">KKM</span><strong>${pkt.passing_grade}</strong></div>
+                  </div>
+
+                  <div class="flex flex-wrap gap-1.5 text-[11px]">
+                    <span class="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-semibold">
+                      ${pkt.acak_soal ? '✓ Acak Soal' : 'Urut Soal'}
+                    </span>
+                    <span class="px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300 font-semibold">
+                      ${pkt.acak_opsi ? '✓ Acak Opsi' : 'Urut Opsi'}
+                    </span>
+                    <span class="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-semibold">
+                      ${pkt.anti_curang !== false ? '✓ Anti-Curang Aktif' : 'Anti-Curang Off'}
+                    </span>
+                    <span class="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-semibold">
+                      ${pkt.tampil_hasil !== false ? '✓ Tampil Nilai' : 'Nilai Tersembunyi'}
+                    </span>
+                    ${pkt.password_ujian ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-mono font-bold">Token: ${pkt.password_ujian}</span>` : ''}
+                  </div>
+                </div>
+
+                <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <button onclick="togglePublishPaket('${pkt.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold ${pkt.status === 'Published' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-600 text-white'}">
+                    ${pkt.status === 'Published' ? 'Set Draft' : 'Publish Paket'}
+                  </button>
+                  <div class="flex items-center gap-1">
+                    <button onclick="openPaketFormModal('${pkt.id}')" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 text-xs font-bold hover:bg-indigo-100">Edit & Pilih Soal</button>
+                    <button onclick="deleteEntity('paket_ujian','${pkt.id}','${pkt.nama_paket}')" class="p-1.5 rounded-xl text-rose-600 hover:bg-rose-50"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  </div>
+                </div>
+              </div>
+            `).join('') || `<div class="col-span-2 p-10 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 text-slate-400 text-sm">Belum ada paket ujian. Klik "Buat Paket Ujian Baru" untuk memulai.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function openPaketFormModal(editId = null) {
+      const pkt = editId ? DB.paket_ujian.find(p => p.id === editId) : {
+        nama_paket: "", mapel_id: DB.mapel[0]?.id || "MPL-01", tingkat: "XII",
+        soal_ids: DB.bank_soal.map(s => s.id), durasi: 90, passing_grade: 75,
+        petunjuk: "Bacalah basmalah sebelum memulai ujian. Kerjakan soal dengan jujur dan teliti.",
+        acak_soal: true, acak_opsi: true, anti_curang: true, tampil_hasil: true,
+        password_ujian: "", status: "Published"
+      };
+
+      openModal(editId ? "Edit Paket Ujian" : "Buat Paket Ujian Baru", `
+        <form onsubmit="savePaketForm(event, '${editId || ''}')" class="space-y-4 text-sm">
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold mb-1">Nama Paket Ujian</label>
+              <input name="nama_paket" value="${pkt.nama_paket}" placeholder="Contoh: ASAS Matematika Kelas XII" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Mata Pelajaran</label>
+              <select name="mapel_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
+                ${DB.mapel.map(m => `<option value="${m.id}" ${pkt.mapel_id === m.id ? 'selected' : ''}>${m.nama_mapel}</option>`).join('')}
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs font-semibold mb-1">Durasi (Menit)</label>
+                <input name="durasi" type="number" value="${pkt.durasi}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">KKM</label>
+                <input name="passing_grade" type="number" value="${pkt.passing_grade}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Token / Password Ujian (Opsional)</label>
+              <input name="password_ujian" value="${pkt.password_ujian || ''}" placeholder="Kosongkan jika tanpa token" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent font-mono uppercase" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Status Publikasi</label>
+              <select name="status" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
+                <option value="Published" ${pkt.status === 'Published' ? 'selected' : ''}>Published (Tampil di Peserta)</option>
+                <option value="Draft" ${pkt.status === 'Draft' ? 'selected' : ''}>Draft (Disembunyikan)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-2.5 pt-1">
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs font-semibold cursor-pointer">
+              <input type="checkbox" name="acak_soal" ${pkt.acak_soal ? 'checked' : ''} class="accent-indigo-600" /> Acak Urutan Soal
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs font-semibold cursor-pointer">
+              <input type="checkbox" name="acak_opsi" ${pkt.acak_opsi ? 'checked' : ''} class="accent-indigo-600" /> Acak Pilihan Jawaban
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 text-xs font-semibold text-rose-700 dark:text-rose-300 cursor-pointer">
+              <input type="checkbox" name="anti_curang" ${pkt.anti_curang !== false ? 'checked' : ''} class="accent-rose-600" /> Aktifkan Anti-Curang (Tab Guard)
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 text-xs font-semibold text-emerald-700 dark:text-emerald-300 cursor-pointer">
+              <input type="checkbox" name="tampil_hasil" ${pkt.tampil_hasil !== false ? 'checked' : ''} class="accent-emerald-600" /> Tampilkan Hasil ke Peserta
+            </label>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold mb-1.5">Pilih Butir Soal dari Bank Soal (${DB.bank_soal.length} tersedia):</label>
+            <div class="max-h-44 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 space-y-1.5">
+              ${DB.bank_soal.map((s, idx) => `
+                <label class="flex items-start gap-2.5 p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 text-xs cursor-pointer">
+                  <input type="checkbox" name="soal_ids" value="${s.id}" ${(pkt.soal_ids || []).includes(s.id) ? 'checked' : ''} class="mt-0.5 accent-indigo-600" />
+                  <span class="flex-1"><strong>#${idx + 1} [${getMapelName(s.mapel_id)}]</strong> ${s.materi} — ${s.pertanyaan.replace(/<[^>]*>?/gm, '').slice(0, 75)}...</span>
+                </label>
+              `).join('') || '<p class="text-xs text-slate-400 p-2">Belum ada butir soal di Bank Soal.</p>'}
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold mb-1">Petunjuk Pengerjaan Ujian</label>
+            <textarea name="petunjuk" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-xs">${pkt.petunjuk || ''}</textarea>
+          </div>
+
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold">Batal</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Simpan Paket Ujian</button>
+          </div>
+        </form>
+      `, "max-w-3xl");
+    }
+
+    function savePaketForm(e, editId) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const selectedSoal = fd.getAll("soal_ids");
+      if (selectedSoal.length === 0) {
+        showToast("Pilih minimal 1 butir soal untuk paket ujian ini!", "warning");
+        return;
+      }
+      const payload = {
+        nama_paket: fd.get("nama_paket"),
+        kegiatan: DB.madrasah.nama_kegiatan,
+        tahun_pelajaran: DB.madrasah.tahun_pelajaran,
+        semester: DB.madrasah.semester,
+        mapel_id: fd.get("mapel_id"),
+        tingkat: "XII",
+        rombel_ids: DB.rombel.map(r => r.id),
+        soal_ids: selectedSoal,
+        durasi: Number(fd.get("durasi")) || 90,
+        passing_grade: Number(fd.get("passing_grade")) || 75,
+        petunjuk: fd.get("petunjuk"),
+        acak_soal: fd.get("acak_soal") === "on",
+        acak_opsi: fd.get("acak_opsi") === "on",
+        anti_curang: fd.get("anti_curang") === "on",
+        tampil_hasil: fd.get("tampil_hasil") === "on",
+        password_ujian: String(fd.get("password_ujian") || "").trim().toUpperCase(),
+        mode_ujian: "Online Terjadwal",
+        status: fd.get("status")
+      };
+
+      if (editId) {
+        const idx = DB.paket_ujian.findIndex(p => p.id === editId);
+        DB.paket_ujian[idx] = { ...DB.paket_ujian[idx], ...payload };
+      } else {
+        DB.paket_ujian.push({ id: "PKT-" + Date.now().toString().slice(-4), ...payload });
+      }
+      saveDB();
+      addAuditLog("SAVE_PAKET", `Menyimpan paket ujian: ${payload.nama_paket}`);
+      closeModal();
+      showToast("Paket ujian berhasil disimpan!", "success");
+      renderApp();
+    }
+
+    function togglePublishPaket(id) {
+      const pkt = DB.paket_ujian.find(p => p.id === id);
+      if (!pkt) return;
+      pkt.status = pkt.status === "Published" ? "Draft" : "Published";
+      saveDB();
+      showToast(`Status paket diubah menjadi ${pkt.status}`, "info");
+      renderApp();
+    }
+
+    // =========================================================================
+    // MODUL 11 & 12: SESI & JADWAL UJIAN (ANTI-BENTROK & SELECT PESERTA)
+    // =========================================================================
+    function renderSesiJadwalModule() {
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 class="font-display font-extrabold text-xl">Manajemen Sesi & Jadwal Ujian</h2>
+              <p class="text-xs text-slate-500">Atur jadwal pelaksanaan, pengawas ruang, validasi bentrok otomatis, serta daftar peserta per sesi.</p>
+            </div>
+            <button onclick="openJadwalFormModal()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="calendar-plus" class="w-4 h-4"></i> Buat Jadwal / Sesi Baru
+            </button>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto shadow-sm">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase border-b border-slate-200 dark:border-slate-800">
+                <tr>
+                  <th class="py-3 px-4">Sesi & Waktu</th>
+                  <th class="py-3 px-4">Mata Pelajaran / Paket</th>
+                  <th class="py-3 px-4">Rombel & Ruang</th>
+                  <th class="py-3 px-4">Pengawas</th>
+                  <th class="py-3 px-4">Peserta Sesi</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                ${DB.sesi_jadwal.map(j => {
+                  const paket = DB.paket_ujian.find(p => p.id === j.paket_id);
+                  const assignedCount = Array.isArray(j.peserta_ids)
+                    ? j.peserta_ids.length
+                    : DB.peserta.filter(p => p.rombel_id === j.rombel_id).length;
+                  return `
+                    <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                      <td class="py-3 px-4">
+                        <div class="font-bold text-indigo-600 dark:text-indigo-400">${j.nama_sesi}</div>
+                        <div class="font-mono text-[11px] text-slate-500">${j.tanggal} • ${j.jam_mulai}-${j.jam_selesai}</div>
+                      </td>
+                      <td class="py-3 px-4">
+                        <div class="font-bold">${getMapelName(j.mapel_id)}</div>
+                        <div class="text-[11px] text-slate-500">${paket?.nama_paket || '-'}</div>
+                      </td>
+                      <td class="py-3 px-4">
+                        <div class="font-semibold">${getRombelName(j.rombel_id)}</div>
+                        <div class="text-[11px] text-slate-500">${j.ruang}</div>
+                      </td>
+                      <td class="py-3 px-4">${getPengawasName(j.pengawas_id)}</td>
+                      <td class="py-3 px-4">
+                        <button onclick="openSelectPesertaJadwalModal('${j.id}')" class="px-2.5 py-1 rounded-lg bg-cyan-50 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300 font-bold hover:bg-cyan-100 flex items-center gap-1">
+                          <i data-lucide="user-check" class="w-3.5 h-3.5"></i> ${assignedCount} Peserta
+                        </button>
+                      </td>
+                      <td class="py-3 px-4">
+                        <span class="px-2.5 py-0.5 rounded-full font-bold ${j.status === 'Berlangsung' ? 'bg-emerald-100 text-emerald-700' : j.status === 'Selesai' ? 'bg-slate-200 text-slate-700' : 'bg-amber-100 text-amber-700'}">
+                          ${j.status}
+                        </span>
+                      </td>
+                      <td class="py-3 px-4 text-right space-x-1">
+                        <button onclick="openJadwalFormModal('${j.id}')" title="Edit Jadwal" class="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50"><i data-lucide="edit-3" class="w-4 h-4"></i></button>
+                        <button onclick="deleteEntity('sesi_jadwal','${j.id}','${j.nama_sesi}')" title="Hapus Jadwal" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('') || `<tr><td colspan="7" class="py-8 text-center text-slate-400">Belum ada jadwal ujian yang dibuat.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function openJadwalFormModal(editId = null) {
+      const j = editId ? DB.sesi_jadwal.find(x => x.id === editId) : {
+        nama_sesi: `Sesi ${DB.sesi_jadwal.length + 1}`, nomor_sesi: DB.sesi_jadwal.length + 1,
+        paket_id: DB.paket_ujian[0]?.id || "", mapel_id: DB.mapel[0]?.id || "",
+        rombel_id: DB.rombel[0]?.id || "", ruang: "Ruang 01 (Lab Komputer A)",
+        pengawas_id: DB.pengawas[0]?.id || "", tanggal: new Date().toISOString().slice(0, 10),
+        jam_mulai: "08:00", jam_selesai: "09:30", status: "Berlangsung"
+      };
+
+      openModal(editId ? "Edit Sesi & Jadwal Ujian" : "Buat Sesi & Jadwal Ujian Baru", `
+        <form onsubmit="saveJadwalForm(event, '${editId || ''}')" class="space-y-4 text-sm">
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Nama Sesi</label>
+              <input name="nama_sesi" value="${j.nama_sesi}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Paket Ujian</label>
+              <select name="paket_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
+                ${DB.paket_ujian.map(p => `<option value="${p.id}" ${j.paket_id === p.id ? 'selected' : ''}>${p.nama_paket} (${getMapelName(p.mapel_id)})</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Rombongan Belajar</label>
+              <select name="rombel_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
+                ${DB.rombel.map(r => `<option value="${r.id}" ${j.rombel_id === r.id ? 'selected' : ''}>${r.nama_rombel}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Ruang Ujian</label>
+              <input name="ruang" value="${j.ruang}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Pengawas Ruang</label>
+              <select name="pengawas_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
+                ${DB.pengawas.map(p => `<option value="${p.id}" ${j.pengawas_id === p.id ? 'selected' : ''}>${p.nama_lengkap}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Status Jadwal</label>
+              <select name="status" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
+                <option value="Berlangsung" ${j.status === 'Berlangsung' ? 'selected' : ''}>Berlangsung (Aktif)</option>
+                <option value="Mendatang" ${j.status === 'Mendatang' ? 'selected' : ''}>Mendatang</option>
+                <option value="Selesai" ${j.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Tanggal Pelaksanaan</label>
+              <input name="tanggal" type="date" value="${j.tanggal}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs font-semibold mb-1">Jam Mulai</label>
+                <input name="jam_mulai" type="time" value="${j.jam_mulai}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">Jam Selesai</label>
+                <input name="jam_selesai" type="time" value="${j.jam_selesai}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+              </div>
+            </div>
+          </div>
+
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold">Batal</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Simpan Jadwal</button>
+          </div>
+        </form>
+      `, "max-w-2xl");
+    }
+
+    function saveJadwalForm(e, editId) {
+      e.preventDefault();
+      const d = Object.fromEntries(new FormData(e.target).entries());
+      const paket = DB.paket_ujian.find(p => p.id === d.paket_id);
+      if (!paket) return showToast("Pilih paket ujian terlebih dahulu!", "warning");
+
+      // Validasi deteksi bentrok ruang / pengawas pada tanggal & jam yang sama
+      const bentrok = DB.sesi_jadwal.find(other =>
+        other.id !== editId &&
+        other.tanggal === d.tanggal &&
+        other.jam_mulai === d.jam_mulai &&
+        (other.ruang.toLowerCase() === d.ruang.toLowerCase() || other.pengawas_id === d.pengawas_id)
+      );
+      if (bentrok) {
+        showToast(`Peringatan Bentrok Jadwal: Ruang atau Pengawas sudah terjadwal pada ${bentrok.nama_sesi}!`, "warning");
+      }
+
+      const defaultPesertaIds = DB.peserta.filter(p => p.rombel_id === d.rombel_id).map(p => p.id);
+      const payload = {
+        nama_sesi: d.nama_sesi,
+        nomor_sesi: Number(d.nama_sesi.replace(/\D/g, "")) || 1,
+        paket_id: d.paket_id,
+        mapel_id: paket.mapel_id,
+        rombel_id: d.rombel_id,
+        ruang: d.ruang,
+        pengawas_id: d.pengawas_id,
+        tanggal: d.tanggal,
+        jam_mulai: d.jam_mulai,
+        jam_selesai: d.jam_selesai,
+        status: d.status
+      };
+
+      if (editId) {
+        const idx = DB.sesi_jadwal.findIndex(x => x.id === editId);
+        DB.sesi_jadwal[idx] = { ...DB.sesi_jadwal[idx], ...payload };
+      } else {
+        DB.sesi_jadwal.push({
+          id: "JDW-" + Date.now().toString().slice(-4),
+          ...payload,
+          peserta_ids: defaultPesertaIds
+        });
+      }
+      saveDB();
+      addAuditLog("SAVE_JADWAL", `Menyimpan jadwal ujian ${payload.nama_sesi} (${getMapelName(payload.mapel_id)})`);
+      closeModal();
+      showToast("Sesi & Jadwal ujian berhasil disimpan!", "success");
+      renderApp();
+    }
+
+    function openSelectPesertaJadwalModal(jadwalId) {
+      const j = DB.sesi_jadwal.find(x => x.id === jadwalId);
+      if (!j) return;
+      const currentAssigned = Array.isArray(j.peserta_ids)
+        ? j.peserta_ids
+        : DB.peserta.filter(p => p.rombel_id === j.rombel_id).map(p => p.id);
+
+      openModal(`Pilih Peserta Ujian — ${j.nama_sesi} (${getMapelName(j.mapel_id)})`, `
+        <form onsubmit="savePesertaJadwalSelection(event, '${j.id}')" class="space-y-4 text-sm">
+          <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
+            <label class="inline-flex items-center gap-2 font-bold text-xs cursor-pointer text-indigo-600">
+              <input type="checkbox" id="select-all-peserta-cb" onchange="document.querySelectorAll('.peserta-jadwal-cb').forEach(cb => cb.checked = this.checked)" class="w-4 h-4 accent-indigo-600" />
+              <span>Pilih Semua Peserta (Select All)</span>
+            </label>
+            <span class="text-xs text-slate-500">Total terdaftar: ${DB.peserta.length} siswa</span>
+          </div>
+
+          <div class="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">
+            ${DB.peserta.map(p => `
+              <label class="flex items-center justify-between p-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer text-xs">
+                <div class="flex items-center gap-3">
+                  <input type="checkbox" name="peserta_ids" value="${p.id}" ${currentAssigned.includes(p.id) ? 'checked' : ''} class="peserta-jadwal-cb w-4 h-4 accent-indigo-600" />
+                  <div>
+                    <div class="font-bold">${p.nama_lengkap}</div>
+                    <div class="text-[11px] text-slate-400 font-mono">${p.no_peserta} • NIS: ${p.nis}</div>
+                  </div>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-semibold">${getRombelName(p.rombel_id)}</span>
+              </label>
+            `).join('')}
+          </div>
+
+          <div class="flex justify-between items-center pt-3 border-t border-slate-200 dark:border-slate-800">
+            <button type="button" onclick="document.querySelectorAll('.peserta-jadwal-cb').forEach(cb => cb.checked = false)" class="px-3.5 py-2 rounded-xl border border-rose-300 text-rose-600 text-xs font-bold hover:bg-rose-50">
+              Kosongkan Pilihan
+            </button>
+            <div class="flex gap-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold">Batal</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Simpan Daftar Peserta</button>
+            </div>
+          </div>
+        </form>
+      `, "max-w-2xl");
+    }
+
+    function savePesertaJadwalSelection(e, jadwalId) {
+      e.preventDefault();
+      const j = DB.sesi_jadwal.find(x => x.id === jadwalId);
+      const selectedIds = new FormData(e.target).getAll("peserta_ids");
+      j.peserta_ids = selectedIds;
+      saveDB();
+      addAuditLog("ASSIGN_PESERTA_JADWAL", `Menetapkan ${selectedIds.length} peserta untuk jadwal ${j.nama_sesi}`);
+      closeModal();
+      showToast(`Daftar peserta sesi berhasil disimpan (${selectedIds.length} siswa)!`, "success");
+      renderApp();
+    }
+
     function renderRombelModule() {
       return `
         <div class="space-y-6">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h2 class="font-display font-extrabold text-xl">Rombongan Belajar (Rombel)</h2>
-              <p class="text-xs text-slate-500">Pengelompokan kelas peserta ujian dan wali kelas.</p>
+              <h2 class="font-display font-extrabold text-xl">Rombongan Belajar (Kelas)</h2>
+              <p class="text-xs text-slate-500">Klik kartu rombel untuk melihat daftar siswa di dalamnya, mengedit rombel, atau mencetak daftar peserta.</p>
             </div>
-            <button onclick="openRombelModal()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1.5">
+            <button onclick="openRombelModal()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
               <i data-lucide="plus" class="w-4 h-4"></i> Tambah Rombel
             </button>
           </div>
-          <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+
+          <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
             ${DB.rombel.map(r => {
-              const count = DB.peserta.filter(p => p.rombel_id === r.id).length;
+              const siswaCount = DB.peserta.filter(p => p.rombel_id === r.id).length;
               return `
-                <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-                  <div class="flex justify-between items-start">
-                    <div>
-                      <span class="text-[11px] font-bold text-indigo-600">Tingkat ${r.tingkat} • ${r.tahun_pelajaran}</span>
-                      <h3 class="font-display font-extrabold text-lg">${r.nama_rombel}</h3>
+                <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-indigo-400 transition space-y-4">
+                  <div onclick="openDetailRombelModal('${r.id}')" class="cursor-pointer space-y-2">
+                    <div class="flex items-center justify-between">
+                      <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-600">Tingkat ${r.tingkat}</span>
+                      <span class="text-xs font-bold text-emerald-600">${siswaCount} Siswa</span>
                     </div>
-                    <span class="px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-bold">${count} Siswa</span>
+                    <h3 class="font-display font-extrabold text-lg">${r.nama_rombel}</h3>
+                    <p class="text-xs text-slate-500">Wali Kelas: <strong>${r.wali_kelas || '-'}</strong></p>
                   </div>
-                  <p class="text-xs text-slate-500">Wali Kelas: <strong>${r.wali_kelas}</strong></p>
-                  <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center">
-                    <button onclick="printDaftarPesertaRombel('${r.id}')" class="text-xs font-semibold text-cyan-600 hover:underline flex items-center gap-1">
-                      <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak Daftar Peserta
-                    </button>
-                    <button onclick="deleteEntity('rombel','${r.id}','${r.nama_rombel}')" class="text-xs text-rose-600 hover:underline">Hapus</button>
+                  <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <button onclick="openDetailRombelModal('${r.id}')" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold hover:bg-indigo-50 hover:text-indigo-600">Lihat Siswa</button>
+                    <div class="flex items-center gap-1">
+                      <button onclick="printDaftarPesertaRombel('${r.id}')" title="Cetak Daftar" class="p-1.5 rounded-lg text-cyan-600 hover:bg-cyan-50"><i data-lucide="printer" class="w-4 h-4"></i></button>
+                      <button onclick="openRombelModal('${r.id}')" title="Edit Rombel" class="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50"><i data-lucide="edit-3" class="w-4 h-4"></i></button>
+                      <button onclick="deleteEntity('rombel','${r.id}','${r.nama_rombel}')" title="Hapus" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>
                   </div>
                 </div>
               `;
@@ -2194,38 +2669,66 @@
       `;
     }
 
-    function openRombelModal() {
-      openModal("Tambah Rombongan Belajar", `
-        <form onsubmit="saveRombel(event)" class="space-y-4 text-sm">
+    function openRombelModal(editId = null) {
+      const r = editId ? DB.rombel.find(x => x.id === editId) : { nama_rombel: "", tingkat: "XII", wali_kelas: DB.guru[0]?.nama_lengkap || "" };
+      openModal(editId ? "Edit Rombongan Belajar" : "Tambah Rombongan Belajar", `
+        <form onsubmit="saveRombelForm(event, '${editId || ''}')" class="space-y-4 text-sm">
           <div>
-            <label class="block text-xs font-semibold mb-1">Nama Rombel (Contoh: XII IPA 2)</label>
-            <input name="nama_rombel" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+            <label class="block text-xs font-semibold mb-1">Nama Rombel</label>
+            <input name="nama_rombel" value="${r.nama_rombel}" placeholder="Contoh: VI A / XII IPA 2" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
           </div>
           <div>
             <label class="block text-xs font-semibold mb-1">Tingkat</label>
-            <select name="tingkat" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
-              <option>X</option><option>XI</option><option selected>XII</option>
-            </select>
+            <input name="tingkat" value="${r.tingkat}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
           </div>
           <div>
             <label class="block text-xs font-semibold mb-1">Wali Kelas</label>
-            <input name="wali_kelas" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+            <input name="wali_kelas" value="${r.wali_kelas}" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
           </div>
-          <div class="flex justify-end pt-2">
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold">Batal</button>
             <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Simpan Rombel</button>
           </div>
         </form>
       `, "max-w-md");
     }
 
-    function saveRombel(e) {
+    function saveRombelForm(e, editId) {
       e.preventDefault();
       const d = Object.fromEntries(new FormData(e.target).entries());
-      DB.rombel.push({ id: "RMB-" + Date.now().toString().slice(-4), ...d, tahun_pelajaran: DB.madrasah.tahun_pelajaran, status: "Aktif" });
+      if (editId) {
+        const idx = DB.rombel.findIndex(x => x.id === editId);
+        DB.rombel[idx] = { ...DB.rombel[idx], ...d };
+      } else {
+        DB.rombel.push({ id: "RMB-" + Date.now().toString().slice(-4), ...d, tahun_pelajaran: DB.madrasah.tahun_pelajaran, status: "Aktif" });
+      }
       saveDB();
       closeModal();
-      showToast("Rombel baru ditambahkan!", "success");
+      showToast("Data rombel berhasil disimpan!", "success");
       renderApp();
+    }
+
+    function openDetailRombelModal(rombelId) {
+      const r = DB.rombel.find(x => x.id === rombelId);
+      const list = DB.peserta.filter(p => p.rombel_id === rombelId);
+      openModal(`Daftar Siswa Rombel ${r?.nama_rombel || ''}`, `
+        <div class="space-y-4 text-xs">
+          <div class="flex justify-between items-center">
+            <span>Wali Kelas: <strong>${r?.wali_kelas || '-'}</strong> • Total: <strong>${list.length} Peserta</strong></span>
+            <button onclick="printDaftarPesertaRombel('${rombelId}')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold">Cetak Daftar</button>
+          </div>
+          <div class="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
+            <table class="w-full text-left">
+              <thead class="bg-slate-50 dark:bg-slate-800 text-slate-500">
+                <tr><th class="py-2 px-3">No. Peserta</th><th class="py-2 px-3">NIS</th><th class="py-2 px-3">Nama Lengkap</th><th class="py-2 px-3">Username</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                ${list.map(p => `<tr><td class="py-2 px-3 font-mono">${p.no_peserta}</td><td class="py-2 px-3">${p.nis}</td><td class="py-2 px-3 font-bold">${p.nama_lengkap}</td><td class="py-2 px-3 font-mono">${p.username}</td></tr>`).join('') || '<tr><td colspan="4" class="py-6 text-center text-slate-400">Belum ada siswa di rombel ini.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `, "max-w-2xl");
     }
 
     function renderMapelModule() {
