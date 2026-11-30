@@ -51,6 +51,8 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- SheetJS (XLSX Import/Export Nyata) -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Mammoth.js (Parser File Microsoft Word .docx) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
   <!-- QRCode.js -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
@@ -2334,9 +2336,12 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h2 class="font-display font-extrabold text-xl">Bank Soal Digital & Kisi-Kisi</h2>
-              <p class="text-xs text-slate-500">Mendukung Pilihan Ganda, PG Kompleks, Benar/Salah, Isian Singkat, Essay, dan Gambar.</p>
+              <p class="text-xs text-slate-500">Mendukung 8 Jenis Soal (PG, PG Kompleks, Benar/Salah, Menjodohkan, Majemuk, Isian Singkat, Essay, & Gambar).</p>
             </div>
             <div class="flex flex-wrap gap-2">
+              <button onclick="openImportWordSoalModal()" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+                <i data-lucide="file-text" class="w-4 h-4"></i> Template & Upload Word
+              </button>
               <button onclick="openImportSoalModal()" class="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 hover:bg-slate-100">
                 <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i> Import Excel
               </button>
@@ -2416,15 +2421,18 @@
         <form onsubmit="saveSoalForm(event, '${editId || ''}')" class="space-y-4 text-sm">
           <div class="grid sm:grid-cols-3 gap-3">
             <div>
-              <label class="block text-xs font-semibold mb-1">Mata Pelajaran</label>
-              <select name="mapel_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
-                ${DB.mapel.map(m => `<option value="${m.id}" ${s.mapel_id===m.id?'selected':''}>${m.nama_mapel}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Jenis Soal</label>
+              <label class="block text-xs font-semibold mb-1">Jenis Soal (8 Tipe)</label>
               <select name="jenis_soal" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
-                ${["Pilihan Ganda", "Pilihan Ganda Kompleks", "Benar/Salah", "Isian Singkat", "Essay"].map(j => `<option ${s.jenis_soal===j?'selected':''}>${j}</option>`).join('')}
+                ${[
+                  "Pilihan Ganda",
+                  "Pilihan Ganda Kompleks",
+                  "Benar/Salah",
+                  "Menjodohkan",
+                  "Majemuk",
+                  "Isian Singkat",
+                  "Essay",
+                  "Soal Berbasis Gambar"
+                ].map(j => `<option ${s.jenis_soal===j?'selected':''}>${j}</option>`).join('')}
               </select>
             </div>
             <div>
@@ -2469,12 +2477,12 @@
           <div class="grid sm:grid-cols-2 gap-2.5">
             ${['A','B','C','D','E'].map(opt => `
               <div>
-                <label class="block text-[11px] font-bold mb-0.5">Opsi ${opt}</label>
-                <input name="opsi_${opt}" value="${s.opsi?.[opt] || ''}" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-xs" />
+                <label class="block text-[11px] font-bold mb-0.5">Opsi / Pasangan / Pernyataan ${opt}</label>
+                <input name="opsi_${opt}" value="${s.opsi?.[opt] || ''}" placeholder="${opt==='A'?'Contoh PG: teks | Menjodohkan: Kiri = Kanan':''}" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-xs" />
               </div>
             `).join('')}
             <div>
-              <label class="block text-[11px] font-bold text-emerald-600 mb-0.5">Kunci Jawaban (Contoh: A atau A,B atau teks)</label>
+              <label class="block text-[11px] font-bold text-emerald-600 mb-0.5">Kunci Jawaban (PG: A | Kompleks: A,B | Jodoh: A1,B2 | Majemuk: B,S,B)</label>
               <input name="kunci" value="${s.kunci}" required class="w-full px-3 py-1.5 rounded-xl border border-emerald-400 bg-emerald-50/30 dark:bg-emerald-950/30 text-xs font-bold" />
             </div>
           </div>
@@ -2605,304 +2613,256 @@
       reader.readAsBinaryString(file);
     }
 
-    // =========================================================================
-    // MODUL 10 & 11 & 12: PAKET UJIAN, SESI, & JADWAL (DENGAN DETEKSI BENTROK)
-    // =========================================================================
-    function renderPaketUjianModule() {
-      return `
-        <div class="space-y-6">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    function openImportWordSoalModal() {
+      openModal("Template & Upload Soal Microsoft Word (.docx / .doc)", `
+        <div class="space-y-4 text-sm">
+          <div class="p-4 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 class="font-display font-extrabold text-xl">Paket / Master Ujian</h2>
-              <p class="text-xs text-slate-500">Rakit paket soal, atur pengacakan, durasi, password ujian, dan mode pelaksanaan.</p>
+              <div class="font-bold text-blue-900 dark:text-blue-200">1. Unduh Template Word Lengkap (Contoh 8 Jenis Soal)</div>
+              <div class="text-xs text-blue-700 dark:text-blue-300 mt-0.5">Berisi contoh format rapi untuk PG, PG Kompleks, Benar/Salah, Menjodohkan, Majemuk, Isian Singkat, Essay, dan Gambar.</div>
             </div>
-            <button onclick="openPaketModal()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1.5">
-              <i data-lucide="package-plus" class="w-4 h-4"></i> Buat Paket Ujian
+            <button onclick="downloadTemplateWord8Tipe()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0 flex items-center gap-1.5">
+              <i data-lucide="download" class="w-4 h-4"></i> Download Template Word
             </button>
           </div>
 
-          <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2.5">
-            <i data-lucide="info" class="w-4 h-4 shrink-0"></i>
-            <span><strong>Catatan Arsitektur Mode Ujian:</strong> Mode Online (Terjadwal / Resmi / Latihan) aktif penuh via Cloud GAS. Mode Jaringan Lokal (LAN Offline) tidak tersedia pada arsitektur serverless GAS/Blogger.</span>
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5">
+            <div class="font-bold text-slate-800 dark:text-slate-200">Aturan Penulisan Tag di Dokumen Word:</div>
+            <div class="font-mono text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+              [SOAL]<br/>
+              Mapel: MPL-01 | Jenis: Pilihan Ganda | Materi: Aljabar | Kesulitan: Sedang | Bobot: 10<br/>
+              Pertanyaan: Tulis pertanyaan soal di sini...<br/>
+              A. Pilihan A &nbsp; B. Pilihan B &nbsp; C. Pilihan C &nbsp; D. Pilihan D &nbsp; E. Pilihan E<br/>
+              Kunci: A<br/>
+              Pembahasan: Penjelasan singkat jawaban benar.
+            </div>
           </div>
 
-          <div class="grid md:grid-cols-2 gap-5">
-            ${DB.paket_ujian.map(p => `
-              <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-                <div class="flex justify-between items-start gap-2">
-                  <div>
-                    <span class="text-[11px] font-bold text-indigo-600 uppercase">${getMapelName(p.mapel_id)}</span>
-                    <h3 class="font-display font-extrabold text-lg">${p.nama_paket}</h3>
-                  </div>
-                  <span class="px-2.5 py-1 rounded-full text-xs font-bold ${p.status==='Published'?'bg-emerald-100 text-emerald-700':'bg-slate-200 text-slate-700'}">${p.status}</span>
-                </div>
-
-                <div class="grid grid-cols-3 gap-2 text-center p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs">
-                  <div><div class="font-extrabold text-base">${p.soal_ids.length}</div><div class="text-slate-400">Butir Soal</div></div>
-                  <div><div class="font-extrabold text-base">${p.durasi}m</div><div class="text-slate-400">Durasi</div></div>
-                  <div><div class="font-extrabold text-base">${p.passing_grade}</div><div class="text-slate-400">KKM</div></div>
-                </div>
-
-                <div class="flex flex-wrap gap-2 text-[11px]">
-                  <span class="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-semibold">${p.acak_soal ? 'Acak Soal: Ya' : 'Urut'}</span>
-                  <span class="px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300 font-semibold">${p.acak_opsi ? 'Acak Opsi: Ya' : 'Opsi Tetap'}</span>
-                  <span class="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-semibold">Token: ${p.password_ujian || 'Tanpa Token'}</span>
-                </div>
-
-                <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center">
-                  <button onclick="togglePublishPaket('${p.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold ${p.status==='Published'?'bg-slate-100 text-slate-700':'bg-emerald-600 text-white'}">
-                    ${p.status==='Published' ? 'Tarik ke Draft' : 'Publish Paket'}
-                  </button>
-                  <button onclick="deleteEntity('paket_ujian','${p.id}','${p.nama_paket}')" class="text-xs text-rose-600 hover:underline">Hapus</button>
-                </div>
-              </div>
-            `).join('')}
+          <div>
+            <label class="block text-xs font-bold mb-1.5">2. Pilih File Word (.docx atau .doc) untuk Diimpor</label>
+            <input type="file" accept=".docx,.doc" onchange="processImportWordSoal(event)" class="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs" />
           </div>
         </div>
+      `, "max-w-2xl");
+    }
+
+    function downloadTemplateWord8Tipe() {
+      const docContent = `
+        <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+        <head><meta charset='utf-8'><title>Template Bank Soal 8 Tipe - Ujian Madrasah Digital</title>
+        <style>
+          body { font-family: 'Calibri', sans-serif; font-size: 11pt; line-height: 1.5; }
+          .header { border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; margin-bottom: 16px; }
+          .box { border: 1px solid #cbd5e1; background: #f8fafc; padding: 10px; margin-bottom: 14px; }
+        </style>
+        </head>
+        <body>
+          <div class="header">
+            <h2 style="margin:0; color:#1e3a8a;">TEMPLATE BANK SOAL UJIAN MADRASAH DIGITAL (8 JENIS SOAL)</h2>
+            <p style="margin:2px 0 0 0; font-size:10pt; color:#475569;">Petunjuk: Pertahankan tag <b>[SOAL]</b> pada setiap awal butir soal. Setelah selesai mengedit, simpan sebagai file <b>.docx</b> atau <b>.doc</b> lalu unggah ke sistem.</p>
+          </div>
+
+          <div class="box">
+            <p><b>[SOAL]</b><br/>
+            Mapel: MPL-01 | Jenis: Pilihan Ganda | Materi: Persamaan Kuadrat | Kesulitan: Mudah | Bobot: 10<br/>
+            Pertanyaan: Akar-akar persamaan kuadrat x² - 5x + 6 = 0 adalah ....<br/>
+            A. 1 dan 6<br/>
+            B. 2 dan 3<br/>
+            C. -2 dan -3<br/>
+            D. -1 dan 6<br/>
+            E. 2 dan -3<br/>
+            Kunci: B<br/>
+            Pembahasan: (x - 2)(x - 3) = 0 sehingga x = 2 atau x = 3.</p>
+          </div>
+
+          <div class="box">
+            <p><b>[SOAL]</b><br/>
+            Mapel: MPL-01 | Jenis: Pilihan Ganda Kompleks | Materi: Sifat Bangun Ruang | Kesulitan: Sedang | Bobot: 15<br/>
+            Pertanyaan: Pilihlah DUA pernyataan yang benar mengenai kubus ABCD.EFGH!<br/>
+            A. Memiliki 12 rusuk yang sama panjang<br/>
+            B. Memiliki 8 diagonal ruang<br/>
+            C. Memiliki 6 sisi berbentuk persegi<br/>
+            D. Jumlah titik sudutnya ada 6 buah<br/>
+            E. Semua bidang diagonalnya berbentuk segitiga<br/>
+            Kunci: A,C<br/>
+            Pembahasan: Kubus memiliki 12 rusuk sama panjang dan 6 sisi berbentuk persegi.</p>
+          </div>
+
+          <div class="box">
+            <p><b>[SOAL]</b><br/>
+            Mapel: MPL-02 | Jenis: Benar/Salah | Materi: Thaharah & Najis | Kesulitan: Mudah | Bobot: 10<br/>
+            Pertanyaan: Air musta'mal adalah air suci yang telah digunakan untuk bersuci (wudhu wajib) dan hukumnya tetap sah digunakan kembali untuk menghilangkan hadas besar.<br/>
+            A. Benar<br/>
+            B. Salah<br/>
+            Kunci: B<br/>
+            Pembahasan: Air musta'mal suci pada dirinya namun tidak menyucikan (ghairu muthahhir).</p>
+          </div>
+
+          <div class="box">
+            <p><b>[SOAL]</b><br/>
+            Mapel: MPL-02 | Jenis: Menjodohkan | Materi: Istilah Ilmu Fikih | Kesulitan: Sedang | Bobot: 15<br/>
+            Pertanyaan: Jodohkan istilah hukum taklifi di sisi kiri dengan pengertiannya di sisi kanan!<br/>
+            A. Wajib = Dikerjakan mendapat pahala, ditinggalkan berdosa<br/>
+            B. Sunnah = Dikerjakan mendapat pahala, ditinggalkan tidak berdosa<br/>
+            C. Haram = Ditinggalkan mendapat pahala, dikerjakan berdosa<br/>
+            D. Mubah = Boleh dikerjakan dan boleh ditinggalkan<br/>
+            Kunci: A1,B2,C3,D4<br/>
+            Pembahasan: Setiap pasangan kiri berkorespondensi langsung dengan definisi kanannya.</p>
+          </div>
+
+          <div class="box">
+            <p><b>[SOAL]</b><br/>
+            Mapel: MPL-03 | Jenis: Majemuk | Materi: Metabolisme Sel | Kesulitan: Sulit | Bobot: 15<br/>
+            Pertanyaan: Tentukan nilai kebenaran (B = Benar, S = Salah) untuk setiap pernyataan mengenai respirasi aerob berikut secara berurutan!<br/>
+            A. Glikolisis berlangsung di sitoplasma sel<br/>
+            B. Siklus Krebs menghasilkan 34 ATP secara langsung<br/>
+            C. Oksigen berperan sebagai akseptor elektron terakhir pada transpor elektron<br/>
+            Kunci: B,S,B<br/>
+            Pembahasan: Pernyataan A Benar, B Salah (seharusnya transpor elektron menghasilkan ~32-34 ATP), C Benar.</p>
+          </div>
+
+          <div class="box">
+            <p><b>[SOAL]</b><br/>
+            Mapel: MPL-01 | Jenis: Isian Singkat | Materi: Barisan Aritmetika | Kesulitan: Mudah | Bobot: 10<br/>
+            Pertanyaan: Suku ke-10 dari barisan aritmetika 3, 7, 11, 15, ... adalah .... (Tulis angka saja)<br/>
+            Kunci: 39<br/>
+            Pembahasan: U10 = a + 9b = 3 + 9(4) = 39.</p>
+          </div>
+
+          <div class="box">
+            <p><b>[SOAL]</b><br/>
+            Mapel: MPL-02 | Jenis: Essay | Materi: Zakat Mal | Kesulitan: Sedang | Bobot: 15<br/>
+            Pertanyaan: Jelaskan syarat-syarat wajib zakat harta (zakat mal) beserta nisab dan kadar zakat emas!<br/>
+            Kunci: Syarat wajib: Islam, merdeka, milik sempurna, mencapai nisab (85 gram emas), dan telah mencapai haul (1 tahun hijriah) dengan kadar zakat 2,5%.<br/>
+            Pembahasan: Sesuai ketentuan fikih zakat kontemporer.</p>
+          </div>
+
+          <div class="box">
+            <p><b>[SOAL]</b><br/>
+            Mapel: MPL-03 | Jenis: Soal Berbasis Gambar | Materi: Struktur Organel Sel | Kesulitan: Sedang | Bobot: 10<br/>
+            Pertanyaan: Perhatikan diagram struktur sel eukariotik! Organel yang berfungsi sebagai tempat sintesis protein adalah ....<br/>
+            A. Mitokondria<br/>
+            B. Ribosom<br/>
+            C. Lisosom<br/>
+            D. Badan Golgi<br/>
+            E. Vakuola<br/>
+            Kunci: B<br/>
+            Pembahasan: Ribosom berperan langsung dalam proses translasi sintesis protein.</p>
+          </div>
+        </body>
+        </html>
       `;
+      const blob = new Blob(['\ufeff', docContent], { type: 'application/msword' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Template_Bank_Soal_8_Jenis_${DB.madrasah.nama.replace(/\s+/g, '_')}.doc`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Template Word (8 Jenis Soal) berhasil diunduh!", "success");
     }
 
-    function openPaketModal() {
-      openModal("Buat Paket Ujian Baru", `
-        <form onsubmit="savePaketForm(event)" class="space-y-4 text-sm">
-          <div class="grid sm:grid-cols-2 gap-4">
-            <div class="sm:col-span-2">
-              <label class="block text-xs font-semibold mb-1">Nama Paket Ujian</label>
-              <input name="nama_paket" placeholder="Contoh: ASAS Biologi Kelas XII" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Mata Pelajaran</label>
-              <select name="mapel_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
-                ${DB.mapel.map(m => `<option value="${m.id}">${m.nama_mapel}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Rombel Peserta</label>
-              <select name="rombel_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
-                ${DB.rombel.map(r => `<option value="${r.id}">${r.nama_rombel}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Durasi (Menit)</label>
-              <input name="durasi" type="number" value="90" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Token / Password Ujian (Opsional)</label>
-              <input name="password_ujian" placeholder="Kosongkan jika tanpa token" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
-            </div>
-          </div>
-          <div class="flex gap-4 text-xs">
-            <label class="flex items-center gap-2"><input type="checkbox" name="acak_soal" checked /> Acak Urutan Soal</label>
-            <label class="flex items-center gap-2"><input type="checkbox" name="acak_opsi" checked /> Acak Pilihan Jawaban</label>
-          </div>
-          <div class="flex justify-end pt-3 border-t border-slate-200 dark:border-slate-800">
-            <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Simpan & Ambil Soal Mapel</button>
-          </div>
-        </form>
-      `);
-    }
+    async function processImportWordSoal(e) {
+      const file = e.target.files[0];
+      if (!file) return;
 
-    function savePaketForm(e) {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const mapelId = fd.get("mapel_id");
-      const soalIds = DB.bank_soal.filter(s => s.mapel_id === mapelId).map(s => s.id);
-      if (soalIds.length === 0) {
-        showToast("Mapel terpilih belum memiliki soal di Bank Soal!", "warning");
-        return;
-      }
-      DB.paket_ujian.push({
-        id: "PKT-" + Date.now().toString().slice(-4),
-        nama_paket: fd.get("nama_paket"),
-        kegiatan: DB.madrasah.nama_kegiatan,
-        tahun_pelajaran: DB.madrasah.tahun_pelajaran,
-        semester: DB.madrasah.semester,
-        mapel_id: mapelId,
-        tingkat: "XII",
-        rombel_ids: [fd.get("rombel_id")],
-        soal_ids: soalIds,
-        durasi: Number(fd.get("durasi")) || 90,
-        passing_grade: 75,
-        petunjuk: "Bacalah doa sebelum mengerjakan. Kerjakan dengan jujur dan teliti.",
-        acak_soal: fd.get("acak_soal") === "on",
-        acak_opsi: fd.get("acak_opsi") === "on",
-        password_ujian: fd.get("password_ujian") || "",
-        mode_ujian: "Online Terjadwal",
-        status: "Published"
-      });
-      saveDB();
-      closeModal();
-      showToast(`Paket ujian berhasil dibuat dengan ${soalIds.length} butir soal!`, "success");
-      renderApp();
-    }
+      try {
+        let rawText = "";
+        if (file.name.toLowerCase().endsWith(".docx") && typeof mammoth !== "undefined") {
+          const arrayBuffer = await file.arrayBuffer();
+          const result = await mammoth.extractRawText({ arrayBuffer });
+          rawText = result.value;
+        } else {
+          // Mendukung file .doc berbasis HTML/XML template maupun plain text
+          const textContent = await file.text();
+          const tmpDiv = document.createElement("div");
+          tmpDiv.innerHTML = textContent;
+          rawText = tmpDiv.innerText || tmpDiv.textContent || textContent;
+        }
 
-    function togglePublishPaket(id) {
-      const p = DB.paket_ujian.find(x => x.id === id);
-      if (!p) return;
-      p.status = p.status === "Published" ? "Draft" : "Published";
-      saveDB();
-      addAuditLog("TOGGLE_PAKET", `Status paket ${p.nama_paket} diubah menjadi ${p.status}`);
-      showToast(`Paket ujian kini berstatus ${p.status}`, "info");
-      renderApp();
-    }
+        const blocks = rawText.split(/\[SOAL\]/i).map(b => b.trim()).filter(Boolean);
+        let importedCount = 0;
 
-    function renderSesiJadwalModule() {
-      return `
-        <div class="space-y-6">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h2 class="font-display font-extrabold text-xl">Sesi & Jadwal Pelaksanaan Ujian</h2>
-              <p class="text-xs text-slate-500">Dilengkapi validasi otomatis anti-bentrok Ruang, Pengawas, dan Rombel.</p>
-            </div>
-            <div class="flex gap-2">
-              <button onclick="printJadwalUjian()" class="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5">
-                <i data-lucide="printer" class="w-4 h-4"></i> Cetak Jadwal
-              </button>
-              <button onclick="openJadwalModal()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1.5">
-                <i data-lucide="calendar-plus" class="w-4 h-4"></i> Tambah Jadwal & Sesi
-              </button>
-            </div>
-          </div>
+        blocks.forEach((block, idx) => {
+          const lines = block.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+          let mapelId = DB.mapel[0]?.id || "MPL-01";
+          let jenisSoal = "Pilihan Ganda";
+          let materi = "Materi Umum";
+          let kesulitan = "Sedang";
+          let bobot = 10;
+          let pertanyaan = "";
+          let kunci = "A";
+          let pembahasan = "";
+          const opsi = { A: "", B: "", C: "", D: "", E: "" };
 
-          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th class="py-3 px-4">Sesi & Tanggal</th>
-                  <th class="py-3 px-4">Waktu</th>
-                  <th class="py-3 px-4">Mata Pelajaran / Paket</th>
-                  <th class="py-3 px-4">Rombel</th>
-                  <th class="py-3 px-4">Ruang & Pengawas</th>
-                  <th class="py-3 px-4">Status</th>
-                  <th class="py-3 px-4 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-                ${DB.sesi_jadwal.map(j => `
-                  <tr>
-                    <td class="py-3 px-4">
-                      <div class="font-bold">${j.nama_sesi}</div>
-                      <div class="text-slate-500">${j.tanggal}</div>
-                    </td>
-                    <td class="py-3 px-4 font-mono font-bold">${j.jam_mulai} - ${j.jam_selesai}</td>
-                    <td class="py-3 px-4 font-bold text-indigo-600 dark:text-indigo-400">${getMapelName(j.mapel_id)}</td>
-                    <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-semibold">${getRombelName(j.rombel_id)}</span></td>
-                    <td class="py-3 px-4">
-                      <div class="font-semibold">${j.ruang}</div>
-                      <div class="text-slate-500">${getPengawasName(j.pengawas_id)}</div>
-                    </td>
-                    <td class="py-3 px-4">
-                      <select onchange="updateStatusJadwal('${j.id}', this.value)" class="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent font-semibold text-xs">
-                        ${["Mendatang", "Berlangsung", "Selesai"].map(st => `<option ${j.status===st?'selected':''}>${st}</option>`).join('')}
-                      </select>
-                    </td>
-                    <td class="py-3 px-4 text-right">
-                      <button onclick="deleteEntity('sesi_jadwal','${j.id}','${getMapelName(j.mapel_id)}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
-                    </td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      `;
-    }
+          lines.forEach(line => {
+            if (/^Mapel\s*:/i.test(line)) {
+              const parts = line.split("|");
+              parts.forEach(part => {
+                const [k, ...vArr] = part.split(":");
+                const val = vArr.join(":").trim();
+                if (/Mapel/i.test(k) && val) mapelId = val;
+                if (/Jenis/i.test(k) && val) jenisSoal = val;
+                if (/Materi/i.test(k) && val) materi = val;
+                if (/Kesulitan/i.test(k) && val) kesulitan = val;
+                if (/Bobot/i.test(k) && val) bobot = Number(val) || 10;
+              });
+            } else if (/^Pertanyaan\s*:/i.test(line)) {
+              pertanyaan = line.replace(/^Pertanyaan\s*:\s*/i, "").trim();
+            } else if (/^A\.\s*/i.test(line)) {
+              opsi.A = line.replace(/^A\.\s*/i, "").trim();
+            } else if (/^B\.\s*/i.test(line)) {
+              opsi.B = line.replace(/^B\.\s*/i, "").trim();
+            } else if (/^C\.\s*/i.test(line)) {
+              opsi.C = line.replace(/^C\.\s*/i, "").trim();
+            } else if (/^D\.\s*/i.test(line)) {
+              opsi.D = line.replace(/^D\.\s*/i, "").trim();
+            } else if (/^E\.\s*/i.test(line)) {
+              opsi.E = line.replace(/^E\.\s*/i, "").trim();
+            } else if (/^Kunci\s*:/i.test(line)) {
+              kunci = line.replace(/^Kunci\s*:\s*/i, "").trim();
+            } else if (/^Pembahasan\s*:/i.test(line)) {
+              pembahasan = line.replace(/^Pembahasan\s*:\s*/i, "").trim();
+            } else if (pertanyaan && !opsi.A && !/^Kunci/i.test(line)) {
+              pertanyaan += " " + line;
+            }
+          });
 
-    function openJadwalModal() {
-      openModal("Penjadwalan Sesi Ujian (Dengan Deteksi Bentrok)", `
-        <form onsubmit="saveJadwalForm(event)" class="space-y-4 text-sm">
-          <div class="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label class="block text-xs font-semibold mb-1">Nama Sesi</label>
-              <input name="nama_sesi" value="Sesi 1 Pagi" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Paket Ujian</label>
-              <select name="paket_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
-                ${DB.paket_ujian.map(p => `<option value="${p.id}">${p.nama_paket}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Rombel Peserta</label>
-              <select name="rombel_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
-                ${DB.rombel.map(r => `<option value="${r.id}">${r.nama_rombel}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Pengawas Ruang</label>
-              <select name="pengawas_id" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
-                ${DB.pengawas.map(p => `<option value="${p.id}">${p.nama_lengkap}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Ruang Ujian</label>
-              <input name="ruang" value="Ruang 01 (Lab Komputer A)" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Tanggal Ujian</label>
-              <input name="tanggal" type="date" value="2026-11-30" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Jam Mulai</label>
-              <input name="jam_mulai" type="time" value="10:30" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold mb-1">Jam Selesai</label>
-              <input name="jam_selesai" type="time" value="12:00" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
-            </div>
-          </div>
-          <div class="flex justify-end pt-3 border-t border-slate-200 dark:border-slate-800">
-            <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Validasi & Simpan Jadwal</button>
-          </div>
-        </form>
-      `);
-    }
+          if (pertanyaan) {
+            DB.bank_soal.push({
+              id: "SL-" + Date.now().toString().slice(-4) + idx,
+              mapel_id: mapelId,
+              guru_id: APP_STATE.currentUser?.ref_id || "GRU-01",
+              tingkat: "XII",
+              materi,
+              indikator: "",
+              jenis_soal: jenisSoal,
+              pertanyaan,
+              gambar: "",
+              opsi,
+              kunci,
+              pembahasan,
+              kesulitan,
+              bobot,
+              status: "Aktif"
+            });
+            importedCount++;
+          }
+        });
 
-    function saveJadwalForm(e) {
-      e.preventDefault();
-      const d = Object.fromEntries(new FormData(e.target).entries());
-      const paket = DB.paket_ujian.find(p => p.id === d.paket_id);
+        if (importedCount === 0) {
+          showToast("Tidak ditemukan blok [SOAL] yang valid di dalam file Word.", "warning");
+          return;
+        }
 
-      // VALIDASI BENTROK JADWAL OTOMATIS
-      const conflict = DB.sesi_jadwal.find(j =>
-        j.tanggal === d.tanggal &&
-        !(d.jam_selesai <= j.jam_mulai || d.jam_mulai >= j.jam_selesai) &&
-        (j.ruang === d.ruang || j.pengawas_id === d.pengawas_id || j.rombel_id === d.rombel_id)
-      );
-
-      if (conflict) {
-        showToast(`BENTROK TERDETEKSI! Ruang, Pengawas, atau Rombel sudah terjadwal pada ${conflict.tanggal} pukul ${conflict.jam_mulai}-${conflict.jam_selesai}.`, "error");
-        return;
-      }
-
-      DB.sesi_jadwal.push({
-        id: "JDW-" + Date.now().toString().slice(-4),
-        nama_sesi: d.nama_sesi,
-        nomor_sesi: DB.sesi_jadwal.length + 1,
-        paket_id: d.paket_id,
-        mapel_id: paket?.mapel_id || "MPL-01",
-        rombel_id: d.rombel_id,
-        ruang: d.ruang,
-        pengawas_id: d.pengawas_id,
-        tanggal: d.tanggal,
-        jam_mulai: d.jam_mulai,
-        jam_selesai: d.jam_selesai,
-        status: "Berlangsung"
-      });
-      saveDB();
-      addAuditLog("CREATE_JADWAL", `Menjadwalkan ${getMapelName(paket?.mapel_id)} pada ${d.tanggal}`);
-      closeModal();
-      showToast("Jadwal ujian berhasil diverifikasi (bebas bentrok) dan disimpan!", "success");
-      renderApp();
-    }
-
-    function updateStatusJadwal(id, status) {
-      const j = DB.sesi_jadwal.find(x => x.id === id);
-      if (j) {
-        j.status = status;
         saveDB();
-        showToast(`Status jadwal diperbarui: ${status}`, "info");
+        addAuditLog("IMPORT_WORD_SOAL", `Mengimpor ${importedCount} soal dari dokumen Word`);
+        closeModal();
+        showToast(`Berhasil mengimpor ${importedCount} butir soal dari file Word!`, "success");
         renderApp();
+      } catch (err) {
+        console.error(err);
+        showToast("Gagal memproses file Word: " + err.message, "error");
       }
     }
 
@@ -3351,7 +3311,7 @@
     }
 
     function renderExamAnswerInputs(soal, currentAns) {
-      if (soal.jenis_soal === "Pilihan Ganda" || soal.jenis_soal === "Benar/Salah") {
+      if (soal.jenis_soal === "Pilihan Ganda" || soal.jenis_soal === "Benar/Salah" || soal.jenis_soal === "Soal Berbasis Gambar") {
         return Object.entries(soal.opsi || {}).filter(([k, v]) => v).map(([k, v]) => {
           const selected = currentAns === k;
           return `
@@ -3378,6 +3338,54 @@
             </button>
           `;
         }).join('');
+      }
+
+      if (soal.jenis_soal === "Menjodohkan") {
+        const entries = Object.entries(soal.opsi || {}).filter(([k, v]) => v && v.includes("="));
+        const rightItems = entries.map(([k, v], idx) => ({ num: String(idx + 1), text: v.split("=").slice(1).join("=").trim() }));
+        const ansMap = {};
+        if (currentAns) {
+          String(currentAns).split(",").forEach(pair => {
+            if (pair.length >= 2) ansMap[pair[0]] = pair.slice(1);
+          });
+        }
+        return `
+          <div class="space-y-2.5">
+            ${entries.map(([k, v]) => {
+              const leftText = v.split("=")[0].trim();
+              return `
+                <div class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div class="text-sm font-semibold"><span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 mr-2 font-bold">${k}</span>${leftText}</div>
+                  <select onchange="updateMatchingAnswer('${soal.id}', '${k}', this.value)" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold">
+                    <option value="">-- Pilih Pasangan --</option>
+                    ${rightItems.map(r => `<option value="${r.num}" ${ansMap[k]===r.num?'selected':''}>${r.num}. ${r.text}</option>`).join('')}
+                  </select>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      if (soal.jenis_soal === "Majemuk") {
+        const entries = Object.entries(soal.opsi || {}).filter(([k, v]) => v);
+        const ansArr = currentAns ? String(currentAns).split(",") : [];
+        return `
+          <div class="space-y-2.5">
+            ${entries.map(([k, v], idx) => {
+              const val = ansArr[idx] || "";
+              return `
+                <div class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div class="text-sm"><span class="font-bold mr-2">${k}.</span>${v}</div>
+                  <div class="flex gap-2 shrink-0">
+                    <button type="button" onclick="updateMajemukAnswer('${soal.id}', ${idx}, ${entries.length}, 'B')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold border ${val==='B'?'bg-emerald-600 text-white border-emerald-600':'border-slate-300'}">Benar</button>
+                    <button type="button" onclick="updateMajemukAnswer('${soal.id}', ${idx}, ${entries.length}, 'S')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold border ${val==='S'?'bg-rose-600 text-white border-rose-600':'border-slate-300'}">Salah</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
       }
 
       if (soal.jenis_soal === "Isian Singkat") {
@@ -3411,6 +3419,23 @@
       renderApp();
     }
 
+    function updateMatchingAnswer(soalId, leftKey, rightNum) {
+      const curr = APP_STATE.activeExam.answers[soalId] ? String(APP_STATE.activeExam.answers[soalId]).split(",").filter(Boolean) : [];
+      const filtered = curr.filter(p => !p.startsWith(leftKey));
+      if (rightNum) filtered.push(leftKey + rightNum);
+      filtered.sort();
+      APP_STATE.activeExam.answers[soalId] = filtered.join(",");
+      renderApp();
+    }
+
+    function updateMajemukAnswer(soalId, rowIdx, totalRows, choice) {
+      const curr = APP_STATE.activeExam.answers[soalId] ? String(APP_STATE.activeExam.answers[soalId]).split(",") : Array(totalRows).fill("");
+      while (curr.length < totalRows) curr.push("");
+      curr[rowIdx] = choice;
+      APP_STATE.activeExam.answers[soalId] = curr.join(",");
+      renderApp();
+    }
+
     function toggleRaguSoal(soalId) {
       APP_STATE.activeExam.ragu[soalId] = !APP_STATE.activeExam.ragu[soalId];
       renderApp();
@@ -3422,37 +3447,43 @@
       renderApp();
     }
 
-    function confirmSubmitExam() {
+    async function confirmSubmitExam() {
       const ex = APP_STATE.activeExam;
-      const answeredCount = ex.soalList.filter(s => ex.answers[s.id] !== undefined && ex.answers[s.id] !== "").length;
-      const unanswered = ex.soalList.length - answeredCount;
+      const pesertaId = APP_STATE.currentUser?.ref_id || "PST-01";
+      const paket = DB.paket_ujian.find(p => p.id === ex.paketId) || { nama_paket: "Paket Ujian", mapel_id: "MPL-01", passing_grade: 75 };
 
-      confirmDialog("Selesaikan & Kumpulkan Ujian?",
-        `Anda telah menjawab <strong>${answeredCount} dari ${ex.soalList.length} soal</strong> (${unanswered} belum dijawab). Setelah dikumpulkan, jawaban tidak dapat diubah lagi.`,
-        () => finishAndSubmitExam(false), false);
-    }
-
-    async function finishAndSubmitExam(isTimeout = false) {
-      const ex = APP_STATE.activeExam;
       if (ex.timerInterval) clearInterval(ex.timerInterval);
       if (ex.autosaveInterval) clearInterval(ex.autosaveInterval);
 
-      const paket = DB.paket_ujian.find(p => p.id === ex.paketId);
-      const pesertaId = APP_STATE.currentUser.ref_id || "PST-01";
-
-      // Hitung Skor Otomatis (Objektif)
+      // Hitung Skor Otomatis (Objektif & Proporsional untuk Kompleks/Menjodohkan/Majemuk)
       let jmlBenar = 0, jmlSalah = 0, jmlKosong = 0;
       let bobotTercapai = 0, totalBobotObjektif = 0;
 
       ex.soalList.forEach(s => {
         const ans = ex.answers[s.id];
         if (s.jenis_soal !== "Essay") {
-          totalBobotObjektif += (s.bobot || 10);
+          const maxBobot = Number(s.bobot) || 10;
+          totalBobotObjektif += maxBobot;
           if (!ans) {
             jmlKosong++;
+          } else if (["Pilihan Ganda Kompleks", "Menjodohkan", "Majemuk"].includes(s.jenis_soal)) {
+            const keyParts = String(s.kunci).split(",").map(x => x.trim().toUpperCase());
+            const ansParts = String(ans).split(",").map(x => x.trim().toUpperCase());
+            let matched = 0;
+            keyParts.forEach((kp, idx) => {
+              if (s.jenis_soal === "Majemuk") {
+                if (ansParts[idx] === kp) matched++;
+              } else if (ansParts.includes(kp)) {
+                matched++;
+              }
+            });
+            const ratio = keyParts.length > 0 ? Math.max(0, matched / keyParts.length) : 0;
+            bobotTercapai += maxBobot * ratio;
+            if (ratio === 1) jmlBenar++;
+            else jmlSalah++;
           } else if (String(ans).trim().toLowerCase() === String(s.kunci).trim().toLowerCase()) {
             jmlBenar++;
-            bobotTercapai += (s.bobot || 10);
+            bobotTercapai += maxBobot;
           } else {
             jmlSalah++;
           }
