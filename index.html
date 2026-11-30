@@ -1433,21 +1433,41 @@
           </div>
 
           <form onsubmit="saveMadrasahForm(event)" class="grid lg:grid-cols-12 gap-6">
-            <!-- Kolom Kiri: Upload Logo -->
+            <!-- Kolom Kiri: Upload Logo Madrasah & Logo Kemenag -->
             <div class="lg:col-span-4 space-y-5">
-              <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 text-center space-y-4">
-                <h3 class="font-bold text-sm">Logo Utama Madrasah</h3>
-                <img id="preview-logo-madrasah" src="${m.logo_utama}" class="w-28 h-28 mx-auto rounded-2xl object-contain border border-slate-200 dark:border-slate-700 p-2 bg-slate-50" />
-                <div class="flex flex-wrap justify-center gap-2">
-                  <label class="cursor-pointer px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">
-                    <input type="file" accept="image/*" class="hidden" onchange="handleLogoUpload(event, 'utama')" />
-                    Upload Logo
-                  </label>
-                  <button type="button" onclick="DB.madrasah.logo_utama=DEFAULT_LOGO_SVG; DB.config.appLogo=DEFAULT_LOGO_SVG; saveDB(); renderApp();" class="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">
-                    Restore Default
-                  </button>
+              <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-5">
+                <div class="grid grid-cols-2 gap-4 text-center">
+                  <!-- Logo Kemenag (Kiri Kop) -->
+                  <div class="space-y-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+                    <h4 class="font-bold text-xs text-slate-700 dark:text-slate-200">Logo Kemenag (Kiri)</h4>
+                    <img id="preview-logo-kemenag" src="${m.logo_instansi || DEFAULT_LOGO_SVG}" class="w-20 h-20 mx-auto rounded-xl object-contain border border-slate-200 dark:border-slate-700 p-1.5 bg-white" />
+                    <div class="flex flex-col gap-1.5">
+                      <label class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition">
+                        <input type="file" accept="image/*" class="hidden" onchange="handleLogoUpload(event, 'kemenag')" />
+                        Upload Kemenag
+                      </label>
+                      <button type="button" onclick="DB.madrasah.logo_instansi=DEFAULT_LOGO_SVG; saveDB(); renderApp();" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-[10px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">
+                        Reset Default
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Logo Madrasah (Kanan Kop) -->
+                  <div class="space-y-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+                    <h4 class="font-bold text-xs text-slate-700 dark:text-slate-200">Logo Madrasah (Kanan)</h4>
+                    <img id="preview-logo-madrasah" src="${m.logo_utama}" class="w-20 h-20 mx-auto rounded-xl object-contain border border-slate-200 dark:border-slate-700 p-1.5 bg-white" />
+                    <div class="flex flex-col gap-1.5">
+                      <label class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold transition">
+                        <input type="file" accept="image/*" class="hidden" onchange="handleLogoUpload(event, 'utama')" />
+                        Upload Madrasah
+                      </label>
+                      <button type="button" onclick="DB.madrasah.logo_utama=DEFAULT_LOGO_SVG; DB.config.appLogo=DEFAULT_LOGO_SVG; saveDB(); renderApp();" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-[10px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">
+                        Reset Default
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <p class="text-[11px] text-slate-400">Format PNG/JPG transparan disarankan (Maks. 1MB).</p>
+                <p class="text-[11px] text-center text-slate-400">Otomatis dikompresi agar ringan & tersimpan ke Google Sheets.</p>
               </div>
 
               <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
@@ -1553,18 +1573,41 @@
     function handleLogoUpload(event, target) {
       const file = event.target.files[0];
       if (!file) return;
-      if (file.size > 1024 * 1024) {
-        showToast("Ukuran gambar maksimal 1MB!", "warning");
+      if (file.size > 2 * 1024 * 1024) {
+        showToast("Ukuran gambar maksimal 2MB!", "warning");
         return;
       }
       const reader = new FileReader();
       reader.onload = (e) => {
-        DB.madrasah.logo_utama = e.target.result;
-        DB.config.appLogo = e.target.result;
-        saveDB();
-        addAuditLog("UPDATE_LOGO", "Memperbarui logo resmi madrasah");
-        showToast("Logo madrasah berhasil diperbarui!", "success");
-        renderApp();
+        const img = new Image();
+        img.onload = async () => {
+          // Kompresi otomatis max 160x160px agar aman di bawah limit 50.000 karakter sel Google Sheets
+          const canvas = document.createElement("canvas");
+          const maxDim = 160;
+          let w = img.width, h = img.height;
+          if (w > h) { if (w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; } }
+          else { if (h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; } }
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          const compressedDataUrl = canvas.toDataURL("image/png", 0.85);
+
+          if (target === "kemenag") {
+            DB.madrasah.logo_instansi = compressedDataUrl;
+            addAuditLog("UPDATE_LOGO_KEMENAG", "Memperbarui logo Kemenag untuk kop surat");
+            showToast("Logo Kemenag berhasil diperbarui!", "success");
+          } else {
+            DB.madrasah.logo_utama = compressedDataUrl;
+            DB.config.appLogo = compressedDataUrl;
+            addAuditLog("UPDATE_LOGO_MADRASAH", "Memperbarui logo resmi madrasah");
+            showToast("Logo madrasah berhasil diperbarui!", "success");
+          }
+          saveDB();
+          await callGasBackend("saveMadrasah", DB.madrasah);
+          renderApp();
+        };
+        img.src = e.target.result;
       };
       reader.readAsDataURL(file);
     }
@@ -1582,9 +1625,11 @@
 
     function generateKopSuratHtml() {
       const m = DB.madrasah;
+      const logoKiri = m.logo_instansi || DEFAULT_LOGO_SVG;
+      const logoKanan = m.logo_utama || DEFAULT_LOGO_SVG;
       return `
-        <div style="border-bottom: 3px double #000; padding-bottom: 10px; margin-bottom: 16px; display: flex; align-items: center; gap: 16px; font-family: 'Times New Roman', serif; color: #000;">
-          <img src="${m.logo_utama}" style="width: 72px; height: 72px; object-fit: contain;" />
+        <div style="border-bottom: 3px double #000; padding-bottom: 10px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px; font-family: 'Times New Roman', serif; color: #000;">
+          <img src="${logoKiri}" style="width: 70px; height: 70px; object-fit: contain;" />
           <div style="flex: 1; text-align: center;">
             <div style="font-size: 13px; font-weight: bold; text-transform: uppercase;">KEMENTERIAN AGAMA REPUBLIK INDONESIA</div>
             <div style="font-size: 18px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">${m.nama}</div>
@@ -1592,6 +1637,7 @@
             <div style="font-size: 11px;">${m.alamat}, Kec. ${m.kecamatan}, ${m.kabupaten} - ${m.provinsi} ${m.kode_pos}</div>
             <div style="font-size: 10px;">Telp: ${m.telepon} | Email: ${m.email}</div>
           </div>
+          <img src="${logoKanan}" style="width: 70px; height: 70px; object-fit: contain;" />
         </div>
       `;
     }
