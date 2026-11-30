@@ -109,21 +109,82 @@
   <script>
     // =========================================================================
     // KONFIGURASI APLIKASI (SAKLAR DEPLOYMENT BLOGGER & GAS)
-    // UBAH IS_PREVIEW KE false JIKA AKAN DI-DEPLOY KE BLOGGER PRODUKSI
+    // UBAH IS_PREVIEW KE false SAAT DI-DEPLOY KE BLOGGER PRODUKSI:
+    // - Otomatis menyembunyikan tombol/akun Demo di halaman Login
+    // - Menonaktifkan akun dummy lokal & mewajibkan autentikasi Google Sheets
     // =========================================================================
-    const IS_PREVIEW = false; // Set default false untuk Preview / Demo
+    const IS_PREVIEW = false; // Ubah menjadi false saat dipasang di Blogger
     const GAS_URL = "https://script.google.com/macros/s/AKfycbzilY8pGHulmz6eo1Qj8U8LhsY_eWZOmZnT8yXU20NCdqjLlOftWVI0v1oSYQ-eFUFe/exec";
     const APP_VERSION = "v3.5.0 Enterprise";
-    const STORAGE_KEY = "UMD_DB_STATE_V35";
+    const STORAGE_KEY = IS_PREVIEW ? "UMD_DB_PREVIEW_V35" : "UMD_DB_PROD_V35";
 
     // =========================================================================
-    // DEFAULT DATABASE & SEED OPERASIONAL LENGKAP
+    // DATABASE AWAL (BERSIH SAAT PRODUKSI, SEED DEMO SAAT PREVIEW)
     // =========================================================================
     function getInitialDatabase() {
+      const baseMadrasah = {
+        nama: "MADRASAH ALIYAH / TSANAWIYAH",
+        jenjang: "Madrasah Aliyah (MA)",
+        nsm: "-",
+        npsn: "-",
+        status: "Terakreditasi",
+        akreditasi: "A",
+        alamat: "Alamat Lengkap Madrasah",
+        desa: "-",
+        kecamatan: "-",
+        kabupaten: "Kabupaten / Kota",
+        provinsi: "Provinsi",
+        kode_pos: "-",
+        kepala_madrasah: "Kepala Madrasah",
+        nip_kepala: "-",
+        ketua_panitia: "Ketua Panitia Ujian",
+        tahun_pelajaran: "2026/2027",
+        semester: "Ganjil",
+        nama_kegiatan: "UJIAN MADRASAH BERBASIS DIGITAL",
+        telepon: "-",
+        email: "admin@madrasah.sch.id",
+        website: "-",
+        logo_utama: "",
+        logo_kedua: ""
+      };
+
+      const baseConfig = {
+        appName: "UJIAN MADRASAH DIGITAL",
+        appSubtitle: "Sistem Manajemen dan Pelaksanaan Ujian Madrasah Terintegrasi",
+        sessionTimeoutMinutes: 60,
+        showResultToStudent: true,
+        allowTabSwitchLimit: 3,
+        strictSingleSession: true
+      };
+
+      // Jika mode produksi (IS_PREVIEW = false), mulai tanpa akun/data demo
+      if (!IS_PREVIEW) {
+        return {
+          madrasah: baseMadrasah,
+          users: [],
+          guru: [],
+          pengawas: [],
+          rombel: [],
+          peserta: [],
+          mapel: [],
+          bank_soal: [],
+          paket_ujian: [],
+          sesi_jadwal: [],
+          monitoring: [],
+          hasil_ujian: [],
+          berita_acara: [],
+          daftar_hadir_arsip: [],
+          notifications: [],
+          audit_log: [],
+          config: baseConfig
+        };
+      }
+
+      // Data Seed Lengkap untuk Mode Preview / Pengujian Lokal
       return {
         madrasah: {
+          ...baseMadrasah,
           nama: "MAS AL-HIKMAH CENDEKIA",
-          jenjang: "Madrasah Aliyah (MA)",
           nsm: "131232730045",
           npsn: "20279812",
           status: "Swasta Terakreditasi",
@@ -137,14 +198,10 @@
           kepala_madrasah: "Dr. H. Ahmad Fauzan, M.Pd.I",
           nip_kepala: "197508142000031002",
           ketua_panitia: "Ust. Muhammad Ridwan, S.Pd., M.Si",
-          tahun_pelajaran: "2026/2027",
-          semester: "Ganjil",
           nama_kegiatan: "ASESMEN SUMATIF AKHIR SEMESTER (ASAS)",
           telepon: "(022) 2034598",
           email: "info@masalhikmah.sch.id",
-          website: "https://masalhikmah.sch.id",
-          logo_utama: "",
-          logo_kedua: ""
+          website: "https://masalhikmah.sch.id"
         },
         users: [
           { id: "USR-01", username: "admin", password: "edudigital", role: "ADMIN", ref_id: "ADM-01", nama_lengkap: "Operator Utama Madrasah", status: "Aktif", last_login: "2026-11-30 07:30" },
@@ -334,14 +391,7 @@
           { id: "LOG-01", waktu: "2026-11-30 07:30:11", username: "admin", role: "ADMIN", aktivitas: "LOGIN_SUCCESS", detail: "Login ke portal administrator", status: "SUCCESS" },
           { id: "LOG-02", waktu: "2026-11-30 07:42:05", username: "admin", role: "ADMIN", aktivitas: "PUBLISH_PAKET", detail: "Menerbitkan paket ASAS Matematika Peminatan XII", status: "SUCCESS" }
         ],
-        config: {
-          appName: "UJIAN MADRASAH DIGITAL",
-          appSubtitle: "Sistem Manajemen dan Pelaksanaan Ujian Madrasah Terintegrasi",
-          sessionTimeoutMinutes: 60,
-          showResultToStudent: true,
-          allowTabSwitchLimit: 3,
-          strictSingleSession: true
-        }
+        config: baseConfig
       };
     }
 
@@ -616,7 +666,7 @@
                       </div>
                       <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 space-y-2">
                         <div class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Jadwal Sesi Hari Ini</div>
-                        ${DB.sesi_jadwal.slice(0, 2).map(j => `
+                        ${DB.sesi_jadwal.length ? DB.sesi_jadwal.slice(0, 2).map(j => `
                           <div class="flex items-center justify-between text-xs py-1.5 border-b last:border-0 border-slate-200/60 dark:border-slate-700/60">
                             <div>
                               <div class="font-bold text-slate-800 dark:text-slate-100">${getMapelName(j.mapel_id)}</div>
@@ -624,7 +674,7 @@
                             </div>
                             <span class="px-2.5 py-1 rounded-lg font-semibold ${j.status === 'Berlangsung' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${j.jam_mulai} - ${j.jam_selesai}</span>
                           </div>
-                        `).join('')}
+                        `).join('') : `<div class="text-xs text-slate-400 py-2">Belum ada sesi ujian yang dijadwalkan hari ini.</div>`}
                       </div>
                     </div>
                   </div>
@@ -669,13 +719,19 @@
       openModal("Tentang UJIAN MADRASAH DIGITAL", `
         <div class="space-y-4 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
           <p><strong>UJIAN MADRASAH DIGITAL (${APP_VERSION})</strong> adalah platform manajemen asesmen madrasah berbasis web yang mengintegrasikan pengelolaan data induk, penyusunan bank soal multimedia, penjadwalan anti-bentrok, ruang ujian CBT aman, monitoring realtime, hingga pencetakan dokumen administrasi resmi.</p>
-          <div class="p-4 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 space-y-1.5 text-xs">
-            <div class="font-bold text-indigo-800 dark:text-indigo-300">Akun Uji Coba Multi-Role (Mode Preview):</div>
-            <div>• <strong>Admin:</strong> username <code>admin</code> | password <code>edudigital</code></div>
-            <div>• <strong>Guru Mapel:</strong> username <code>guru</code> | password <code>edudigital</code></div>
-            <div>• <strong>Pengawas Ruang:</strong> username <code>pengawas</code> | password <code>edudigital</code></div>
-            <div>• <strong>Peserta Ujian:</strong> username <code>peserta</code> | password <code>edudigital</code></div>
-          </div>
+          ${IS_PREVIEW ? `
+            <div class="p-4 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 space-y-1.5 text-xs">
+              <div class="font-bold text-indigo-800 dark:text-indigo-300">Akun Uji Coba Multi-Role (Mode Preview):</div>
+              <div>• <strong>Admin:</strong> username <code>admin</code> | password <code>edudigital</code></div>
+              <div>• <strong>Guru Mapel:</strong> username <code>guru</code> | password <code>edudigital</code></div>
+              <div>• <strong>Pengawas Ruang:</strong> username <code>pengawas</code> | password <code>edudigital</code></div>
+              <div>• <strong>Peserta Ujian:</strong> username <code>peserta</code> | password <code>edudigital</code></div>
+            </div>
+          ` : `
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+              Silakan gunakan username dan password resmi yang diterbitkan oleh Panitia Ujian Madrasah untuk masuk ke sistem.
+            </div>
+          `}
         </div>
       `);
     }
@@ -740,23 +796,25 @@
               </button>
             </form>
 
-            <!-- Quick Login Demo Buttons -->
-            <div class="pt-4 border-t border-slate-200 dark:border-slate-800">
-              <div class="text-[11px] font-bold text-center text-slate-400 uppercase tracking-wider mb-2.5">Akses Cepat Demo Multi-Role</div>
-              <div class="grid grid-cols-4 gap-2">
-                ${[
-                  { label: "Admin", u: "admin", p: "edudigital" },
-                  { label: "Guru", u: "guru", p: "edudigital" },
-                  { label: "Pengawas", u: "pengawas", p: "edudigital" },
-                  { label: "Peserta", u: "peserta", p: "edudigital" }
-                ].map(acc => `
-                  <button type="button" onclick="quickFillLogin('${acc.u}','${acc.p}')"
-                    class="py-2 px-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-xs font-semibold transition text-center">
-                    ${acc.label}
-                  </button>
-                `).join('')}
+            <!-- Quick Login Demo Buttons (Hanya muncul saat IS_PREVIEW = true) -->
+            ${IS_PREVIEW ? `
+              <div class="pt-4 border-t border-slate-200 dark:border-slate-800">
+                <div class="text-[11px] font-bold text-center text-slate-400 uppercase tracking-wider mb-2.5">Akses Cepat Demo Multi-Role</div>
+                <div class="grid grid-cols-4 gap-2">
+                  ${[
+                    { label: "Admin", u: "admin", p: "edudigital" },
+                    { label: "Guru", u: "guru", p: "edudigital" },
+                    { label: "Pengawas", u: "pengawas", p: "edudigital" },
+                    { label: "Peserta", u: "peserta", p: "edudigital" }
+                  ].map(acc => `
+                    <button type="button" onclick="quickFillLogin('${acc.u}','${acc.p}')"
+                      class="py-2 px-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-xs font-semibold transition text-center">
+                      ${acc.label}
+                    </button>
+                  `).join('')}
+                </div>
               </div>
-            </div>
+            ` : ''}
           </div>
         </div>
       `;
@@ -792,12 +850,32 @@
 
       let authenticatedUser = null;
 
-      if (!IS_PREVIEW && GAS_URL && !GAS_URL.includes("URL_DEPLOY_GAS")) {
+      if (!IS_PREVIEW) {
+        if (!GAS_URL || GAS_URL.includes("URL_DEPLOY_GAS")) {
+          btn.disabled = false;
+          btn.innerHTML = `<i data-lucide="log-in" class="w-4 h-4"></i> Login Sekarang`;
+          lucide.createIcons();
+          showToast("Konfigurasi GAS_URL belum diisi oleh Administrator.", "error");
+          return;
+        }
         const res = await callGasBackend("login", { username, password });
-        if (res.success && res.user) authenticatedUser = res.user;
-      }
-
-      if (!authenticatedUser) {
+        if (res.success && res.user) {
+          authenticatedUser = res.user;
+          // Sinkronisasi data master dari Google Sheets setelah login sukses
+          const syncRes = await callGasBackend("syncAll");
+          if (syncRes.success && syncRes.data) {
+            if (syncRes.data.madrasah) DB.madrasah = { ...DB.madrasah, ...syncRes.data.madrasah };
+            if (Array.isArray(syncRes.data.guru)) DB.guru = syncRes.data.guru;
+            if (Array.isArray(syncRes.data.pengawas)) DB.pengawas = syncRes.data.pengawas;
+            if (Array.isArray(syncRes.data.peserta)) DB.peserta = syncRes.data.peserta;
+            if (Array.isArray(syncRes.data.rombel)) DB.rombel = syncRes.data.rombel;
+            if (Array.isArray(syncRes.data.mapel)) DB.mapel = syncRes.data.mapel;
+            if (Array.isArray(syncRes.data.hasil_ujian)) DB.hasil_ujian = syncRes.data.hasil_ujian;
+            saveDB();
+          }
+        }
+      } else {
+        // Fallback autentikasi lokal hanya diizinkan saat IS_PREVIEW = true
         const found = DB.users.find(u => u.username.toLowerCase() === username && u.password === password);
         if (found) {
           if (found.status !== "Aktif") {
@@ -992,12 +1070,12 @@
                         <button onclick="markAllNotificationsRead()" class="text-[11px] text-indigo-600 hover:underline">Tandai dibaca</button>
                       </div>
                       <div class="max-h-64 overflow-y-auto space-y-2">
-                        ${DB.notifications.map(n => `
+                        ${DB.notifications.length ? DB.notifications.map(n => `
                           <div class="p-2.5 rounded-xl text-xs ${n.read ? 'bg-slate-50/60 dark:bg-slate-800/40' : 'bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900'}">
                             <div class="font-bold flex justify-between"><span>${n.title}</span><span class="text-[10px] text-slate-400">${n.time}</span></div>
                             <p class="text-slate-500 dark:text-slate-400 mt-0.5">${n.desc}</p>
                           </div>
-                        `).join('')}
+                        `).join('') : `<div class="text-xs text-slate-400 text-center py-4">Belum ada notifikasi baru.</div>`}
                       </div>
                     </div>
                   ` : ''}
@@ -1168,7 +1246,7 @@
                 <button onclick="selectMenu('jadwal_sesi')" class="text-xs font-semibold text-indigo-600 hover:underline">Kelola Jadwal</button>
               </div>
               <div class="space-y-2.5">
-                ${DB.sesi_jadwal.map(j => `
+                ${DB.sesi_jadwal.length ? DB.sesi_jadwal.map(j => `
                   <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-3">
                     <div>
                       <div class="font-bold text-xs text-slate-900 dark:text-white">${getMapelName(j.mapel_id)} (${getRombelName(j.rombel_id)})</div>
@@ -1176,7 +1254,7 @@
                     </div>
                     <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${j.status === 'Berlangsung' ? 'bg-emerald-100 text-emerald-700' : 'bg-indigo-100 text-indigo-700'}">${j.status}</span>
                   </div>
-                `).join('')}
+                `).join('') : `<div class="text-xs text-slate-400">Belum ada jadwal ujian dibuat.</div>`}
               </div>
             </div>
 
@@ -1522,7 +1600,7 @@
                     <button onclick="deleteEntity('guru','${g.id}','${g.nama_lengkap}')" class="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                   </td>
                 </tr>
-              `).join('')}
+              `).join('') || `<tr><td colspan="6" class="py-8 text-center text-slate-400">Belum ada data guru.</td></tr>`}
             </tbody>
           </table>
         `;
@@ -1553,7 +1631,7 @@
                     <button onclick="deleteEntity('pengawas','${p.id}','${p.nama_lengkap}')" class="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                   </td>
                 </tr>
-              `).join('')}
+              `).join('') || `<tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada data pengawas.</td></tr>`}
             </tbody>
           </table>
         `;
@@ -1578,7 +1656,7 @@
                 <td class="py-3 px-4">${a.last_login}</td>
                 <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold">${a.status}</span></td>
               </tr>
-            `).join('')}
+            `).join('') || `<tr><td colspan="4" class="py-8 text-center text-slate-400">Akun admin dikelola pada sheet users Google Sheets.</td></tr>`}
           </tbody>
         </table>
       `;
@@ -1589,7 +1667,7 @@
         const item = editId ? DB.peserta.find(p => p.id === editId) : {
           no_peserta: `26-1312-${String(DB.peserta.length + 1).padStart(4, '0')}`,
           nis: "", nisn: "", nama_lengkap: "", jk: "L", rombel_id: DB.rombel[0]?.id || "RMB-01",
-          username: "", password: "edudigital", status_akun: "Aktif"
+          username: "", password: "", status_akun: "Aktif"
         };
         openModal(editId ? "Edit Data Peserta Ujian" : "Tambah Peserta Ujian Baru", `
           <form onsubmit="saveUserEntity(event, 'peserta', '${editId || ''}')" class="space-y-4 text-sm">
@@ -1671,7 +1749,7 @@
               </div>
               <div>
                 <label class="block text-xs font-semibold mb-1">Password Awal</label>
-                <input name="password" value="edudigital" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input name="password" value="" placeholder="Buat password akun" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               ${!isGuru ? `
                 <div>
@@ -1752,19 +1830,19 @@
         peserta: {
           title: "Wizard Import Peserta Ujian (Excel .xlsx)",
           cols: "NIS, NISN, Nama_Lengkap, JK, Kode_Rombel, Username, Password",
-          sample: [{ NIS: "24251099", NISN: "0089991111", Nama_Lengkap: "Ahmad Syafiq", JK: "L", Kode_Rombel: "RMB-01", Username: "syafiq.2026", Password: "edudigital" }],
+          sample: [{ NIS: "24251099", NISN: "0089991111", Nama_Lengkap: "Ahmad Syafiq", JK: "L", Kode_Rombel: "RMB-01", Username: "syafiq.2026", Password: "password123" }],
           filename: "Template_Import_Peserta_UMD.xlsx"
         },
         guru: {
           title: "Wizard Import Data Guru Mapel (Excel .xlsx)",
           cols: "Nama_Lengkap, NIP_NIK, NUPTK, Username, Password, Email, No_HP",
-          sample: [{ Nama_Lengkap: "Drs. H. Mahmud Yunus, M.Pd", NIP_NIK: "197804122005011003", NUPTK: "2744756658200011", Username: "mahmud.guru", Password: "edudigital", Email: "mahmud@madrasah.id", No_HP: "081234567890" }],
+          sample: [{ Nama_Lengkap: "Drs. H. Mahmud Yunus, M.Pd", NIP_NIK: "197804122005011003", NUPTK: "2744756658200011", Username: "mahmud.guru", Password: "password123", Email: "mahmud@madrasah.id", No_HP: "081234567890" }],
           filename: "Template_Import_Guru_UMD.xlsx"
         },
         pengawas: {
           title: "Wizard Import Data Pengawas Ruang (Excel .xlsx)",
           cols: "Nama_Lengkap, NIP_NIK, Username, Password, Ruang, Sesi, No_HP",
-          sample: [{ Nama_Lengkap: "Fitriani Rahmawati, S.Pd", NIP_NIK: "199105142019032011", Username: "fitri.pgw", Password: "edudigital", Ruang: "Ruang 03 (Lab Multimedia)", Sesi: "Sesi 1", No_HP: "081345678912" }],
+          sample: [{ Nama_Lengkap: "Fitriani Rahmawati, S.Pd", NIP_NIK: "199105142019032011", Username: "fitri.pgw", Password: "password123", Ruang: "Ruang 03 (Lab Multimedia)", Sesi: "Sesi 1", No_HP: "081345678912" }],
           filename: "Template_Import_Pengawas_UMD.xlsx"
         }
       };
@@ -1810,14 +1888,14 @@
               no_peserta: `26-1312-${String(DB.peserta.length + 1).padStart(4, '0')}`,
               nis: String(r.NIS), nisn: String(r.NISN || "-"), nama_lengkap: r.Nama_Lengkap,
               jk: r.JK || "L", rombel_id: r.Kode_Rombel || DB.rombel[0]?.id || "RMB-01",
-              username: r.Username || String(r.NIS), password: String(r.Password || "edudigital"),
+              username: r.Username || String(r.NIS), password: String(r.Password || r.NIS),
               status_akun: "Aktif", status_ujian: "Siap Ujian"
             });
             added++;
           } else if (type === "guru") {
             const newId = "GRU-" + Date.now().toString().slice(-4) + i;
             const uname = r.Username || "guru" + (DB.guru.length + 1);
-            const pwd = String(r.Password || "edudigital");
+            const pwd = String(r.Password || uname);
             DB.guru.push({
               id: newId, nama_lengkap: r.Nama_Lengkap, nip_nik: String(r.NIP_NIK || "-"),
               nuptk: String(r.NUPTK || "-"), username: uname, email: r.Email || "-",
@@ -1828,7 +1906,7 @@
           } else if (type === "pengawas") {
             const newId = "PGW-" + Date.now().toString().slice(-4) + i;
             const uname = r.Username || "pgw" + (DB.pengawas.length + 1);
-            const pwd = String(r.Password || "edudigital");
+            const pwd = String(r.Password || uname);
             DB.pengawas.push({
               id: newId, nama_lengkap: r.Nama_Lengkap, nip_nik: String(r.NIP_NIK || "-"),
               username: uname, email: r.Email || "-", no_hp: String(r.No_HP || "-"),
@@ -1889,7 +1967,7 @@
                   </div>
                 </div>
               `;
-            }).join('')}
+            }).join('') || `<div class="col-span-full p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 text-slate-400 text-xs">Belum ada data rombel. Klik tombol Tambah Rombel.</div>`}
           </div>
         </div>
       `;
@@ -2031,7 +2109,7 @@
                       <button onclick="deleteEntity('mapel','${m.id}','${m.nama_mapel}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg" title="Hapus"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                     </td>
                   </tr>
-                `).join('')}
+                `).join('') || `<tr><td colspan="8" class="py-8 text-center text-slate-400">Belum ada data mata pelajaran.</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -2650,7 +2728,7 @@
                   <button onclick="deleteEntity('paket_ujian','${p.id}','${p.nama_paket}')" class="text-xs text-rose-600 hover:underline">Hapus</button>
                 </div>
               </div>
-            `).join('')}
+            `).join('') || `<div class="col-span-full p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 text-slate-400 text-xs">Belum ada paket ujian yang dirakit.</div>`}
           </div>
         </div>
       `;
@@ -2835,7 +2913,7 @@
                     </td>
                   </tr>
                 `;
-                }).join('')}
+                }).join('') || `<tr><td colspan="7" class="py-8 text-center text-slate-400">Belum ada jadwal ujian.</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -2943,7 +3021,7 @@
             </div>
             <div>
               <label class="block text-xs font-semibold mb-1">Nama Sesi</label>
-              <input name="nama_sesi" value="Sesi 3 Sore" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+              <input name="nama_sesi" value="Sesi 1 Pagi" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
             </div>
             <div>
               <label class="block text-xs font-semibold mb-1">Tanggal Ujian</label>
@@ -2952,11 +3030,11 @@
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="block text-xs font-semibold mb-1">Mulai</label>
-                <input name="jam_mulai" type="time" value="13:00" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input name="jam_mulai" type="time" value="08:00" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
                 <label class="block text-xs font-semibold mb-1">Selesai</label>
-                <input name="jam_selesai" type="time" value="14:30" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input name="jam_selesai" type="time" value="09:30" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
             </div>
             <div>
@@ -3086,7 +3164,7 @@
     // =========================================================================
     function renderPesertaDashboard() {
       const pesertaId = APP_STATE.currentUser.ref_id || "PST-01";
-      const peserta = getPeserta(pesertaId) || DB.peserta[0];
+      const peserta = getPeserta(pesertaId) || { id: pesertaId, nama_lengkap: APP_STATE.currentUser.nama_lengkap, no_peserta: "-", nis: "-", rombel_id: "" };
       const jadwalList = DB.sesi_jadwal.filter(j =>
         (j.peserta_ids ? j.peserta_ids.includes(peserta.id) : j.rombel_id === peserta.rombel_id)
       );
@@ -3108,7 +3186,7 @@
           <!-- Daftar Jadwal Ujian -->
           <div class="space-y-4">
             <h3 class="font-display font-bold text-base">Daftar Jadwal Ujian Anda</h3>
-            ${jadwalList.map(j => {
+            ${jadwalList.length ? jadwalList.map(j => {
               const paket = DB.paket_ujian.find(p => p.id === j.paket_id);
               const sudahSelesai = DB.hasil_ujian.some(h => h.peserta_id === peserta.id && h.jadwal_id === j.id);
               return `
@@ -3136,7 +3214,7 @@
                   </div>
                 </div>
               `;
-            }).join('')}
+            }).join('') : `<div class="p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 text-slate-400 text-xs">Belum ada jadwal ujian yang ditugaskan untuk Anda.</div>`}
           </div>
         </div>
       `;
@@ -3154,7 +3232,7 @@
           </div>
           ${paket.password_ujian ? `
             <div>
-              <label class="block text-xs font-bold mb-1">Masukkan Token / Password Ujian (Petunjuk Demo: <code>${paket.password_ujian}</code>)</label>
+              <label class="block text-xs font-bold mb-1">Masukkan Token / Password Ujian ${IS_PREVIEW ? `(Petunjuk Demo: <code>${paket.password_ujian}</code>)` : '(Minta kepada Pengawas Ruang)'}</label>
               <input id="exam-token-input" type="text" required placeholder="Ketik token ujian..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent font-mono uppercase" />
             </div>
           ` : ''}
@@ -3775,7 +3853,7 @@
                       </td>
                     </tr>
                   `;
-                }).join('')}
+                }).join('') || `<tr><td colspan="8" class="py-8 text-center text-slate-400">Belum ada peserta aktif pada sesi monitoring.</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -3881,7 +3959,7 @@
                       </td>
                     </tr>
                   `;
-                }).join('')}
+                }).join('') || `<tr><td colspan="7" class="py-8 text-center text-slate-400">Belum ada hasil ujian yang masuk.</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -4527,10 +4605,10 @@
           </div>
           <div class="bg-rose-50 dark:bg-rose-950/30 p-5 rounded-2xl border border-rose-200 dark:border-rose-900 flex items-center justify-between gap-4">
             <div>
-              <div class="font-bold text-xs text-rose-800 dark:text-rose-300">Reset Data ke Pengaturan Awal Pabrik</div>
-              <div class="text-[11px] text-rose-600 dark:text-rose-400">Mengembalikan data demo standar jika diperlukan uji coba ulang.</div>
+              <div class="font-bold text-xs text-rose-800 dark:text-rose-300">Reset Cache Lokal Aplikasi</div>
+              <div class="text-[11px] text-rose-600 dark:text-rose-400">Membersihkan penyimpanan sementara pada browser ini.</div>
             </div>
-            <button onclick="resetFactoryDatabase()" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold shrink-0">Reset Demo Data</button>
+            <button onclick="resetFactoryDatabase()" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold shrink-0">Reset Cache Lokal</button>
           </div>
         </div>
       `;
@@ -4574,7 +4652,7 @@
       localStorage.removeItem(STORAGE_KEY);
       DB = getInitialDatabase();
       saveDB();
-      showToast("Data berhasil dikembalikan ke kondisi awal!", "info");
+      showToast("Cache lokal berhasil dibersihkan!", "info");
       renderApp();
     }
 
@@ -4605,7 +4683,7 @@
                     <td class="py-3 px-4">${l.detail}</td>
                     <td class="py-3 px-4"><span class="px-2 py-0.5 rounded font-bold ${l.status === 'ERROR' || l.status === 'WARNING' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">${l.status}</span></td>
                   </tr>
-                `).join('')}
+                `).join('') || `<tr><td colspan="5" class="py-8 text-center text-slate-400">Belum ada catatan log aktivitas.</td></tr>`}
               </tbody>
             </table>
           </div>
